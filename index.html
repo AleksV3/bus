@@ -176,7 +176,7 @@ const cards=n=>form(n,['karta','karti','karte','kart']);
 const store={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
 const uid=location.search==='?test'?'test'+Math.random().toString(36).slice(2):store.get('bus-uid')||Math.random().toString(36).slice(2)+Date.now().toString(36);if(!location.search)store.set('bus-uid',uid);
 function shuffled(n){const d=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}return d}
-const rank=c=>c%13, suit=c=>Math.floor(c%52/13), name=c=>R[rank(c)]+S[suit(c)];
+const rank=c=>c%13, height=c=>(rank(c)+1)%13, /* as je najnižji */ suit=c=>Math.floor(c%52/13), name=c=>R[rank(c)]+S[suit(c)];
 const face=(c,x='')=>`<div class="card ${suit(c)%2?'r':''} ${x}" aria-label="${name(c)}"><span>${R[rank(c)]}</span><i>${S[suit(c)]}</i></div>`;
 const back='<div class="card b"></div>';
 const rowOf=(i,rows)=>{let r=0,s=0;while(i>=s+rows-r){s+=rows-r;r++}return r+1};
@@ -238,7 +238,7 @@ function act(u,m){
   if((host||ride)&&m.a==='nextRider'&&b&&b.done&&H.queue.length)H.bus=newBus(H.queue.shift());
   if(ride&&!b.done){
     if(m.a==='guess'&&!b.wrong&&!b.same&&[1,0,-1].includes(m.g)&&m.at===b.at){
-      const d=Math.sign(rank(b.deck[b.at+1])-rank(b.deck[b.at]));b.g=m.g;
+      const d=Math.sign(height(b.deck[b.at+1])-height(b.deck[b.at]));b.g=m.g;
       if(d===m.g){b.at++;if(!d)b.same=true;else if(b.at===5)b.done=true}else{b.wrong=true;b.sips+=b.at+1;H.miss=H.miss||{};H.miss[u]=(H.miss[u]||0)+1}
     }
     if(m.a==='again'&&b.wrong)H.bus=newBus(b.who,b.tries+1,b.sips);
@@ -380,7 +380,7 @@ function drawBus(b){
   $('busSay').textContent=b.done?(b.skipped?`${nm}: vožnja je preskočena.`:`${mine?'Ti':nm}: zgrešeno ${missed}×, skupaj ${sips(b.sips)}.`)
     :b.same?(mine?`${name(top)} je ista številka. Komu daš bus?`:`${last}Pravilno! ${nm} izbira, kdo dobi bus.`)
     :b.wrong?`${last}${name(b.road[b.at+1])}, narobe! ${mine?'Spij':nm+' spije'} ${sips(b.at+1)} in ${mine?'začni':'začne'} znova.`
-    :mine?(b.from!==undefined&&b.tries===1&&!b.at?`Bus ti pošilja ${V.names[b.from].n}! `:'')+`Bo naslednja karta višja, ista ali nižja od ${name(top)}?`
+    :mine?(b.from!==undefined&&b.tries===1&&!b.at?`Bus ti pošilja ${V.names[b.from].n}! `:'')+`Bo naslednja karta višja, ista ali nižja od ${name(top)}? As je najnižji.`
     :`${b.at?last+'Pravilno! ':''}${nm} ugiba, kaj pride za ${name(top)}.`;
   if(missed&&!b.done)$('busSay').textContent+=` Ta vožnja: zgrešeno ${missed}×.`;
   $('guess').hidden=!mine||b.wrong||b.same||b.done;$('again').hidden=!mine||!b.wrong;
