@@ -230,7 +230,7 @@ button:disabled{opacity:.45}
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=15, SAVE=10;
+const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=16, SAVE=10;
 const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
 const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -255,7 +255,7 @@ const online=(u,ms=12000)=>u===uid||Date.now()-(seen.get(u)||0)<ms;
 const away=p=>(H.gone||[]).includes(H.players[p].u);
 function calc(){
   const pyr=H.deck.slice(0,sizeOf()), per=H.opt[1], now=H.flips-1;
-  const hands=H.players.map((_,p)=>H.deck.slice(pyr.length+1+p*per,pyr.length+1+(p+1)*per).map((c,h)=>({c,at:(H.laid.find(x=>x.p===p&&x.h===h)||{at:-1}).at})));
+  const hands=H.players.map((_,p)=>H.deck.slice(pyr.length+1+p*per,pyr.length+1+p*per+((H.cnt||{})[H.players[p].u]??per)).map((c,h)=>({c,at:(H.laid.find(x=>x.p===p&&x.h===h)||{at:-1}).at})));
   const left=hands.map(h=>h.filter(x=>x.at<0).length), max=Math.max(0,...left);
   const can=hands.map(h=>now<0?[]:h.flatMap((x,k)=>x.at<0&&rank(x.c)===rank(pyr[now])?[k]:[]));          // kdo ima isto številko
   const pend=can.flatMap((c,p)=>c.length&&!H.pass.includes(p)&&!away(p)?[p]:[]);                          // kdo še ni izbral
@@ -280,6 +280,15 @@ function view(u){
 const nextHosts=()=>H.players.filter(p=>p.u!==uid&&online(p.u)).slice(0,2).map(p=>p.u);
 const beat=()=>pub('h',{a:'host',u:uid,tab:TAB,term:H.term||0});
 // nekdo je odšel: igra ga ne čaka več
+// kdor pride sredi runde, takoj igra: dobi toliko kart, kot jih imajo drugi povprečno še v roki
+function seatLate(){
+  while(H.phase!=='lobby'&&H.wait.length&&H.players.length<MAX){
+    const p=H.wait.shift(), t=calc(), l=t.left.filter((_,i)=>!away(i)), avg=l.reduce((a,x)=>a+x,0)/(l.length||1);
+    H.cnt=H.cnt||{};H.cnt[p.u]=H.phase==='pyr'&&!t.end?Math.min(H.opt[1],Math.max(1,Math.round(avg))):0;
+    H.players.push(p);
+    while(H.deck.length<sizeOf()+1+H.players.length*H.opt[1])H.deck.push(...shuffled(52));
+  }
+}
 function depart(u){
   seen.delete(u);H.wait=H.wait.filter(p=>p.u!==u);
   if(H.phase==='lobby'){H.players=H.players.filter(p=>p.u!==u);return}
@@ -339,7 +348,7 @@ function deal(){
   H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000)).slice(0,MAX);H.wait=[];
   if(H.players.length<2){H.phase='lobby';return}
   H.deck=shuffled(52*Math.ceil((sizeOf()+1+H.players.length*H.opt[1])/52));
-  Object.assign(H,{v:SAVE,flips:0,gives:[],laid:[],pass:[],marked:[],gift:null,call:null,waive:-2,turn:H.round%H.players.length});H.sr={};H.mr={};H.gone=[];H.bus=null;H.queue=[];H.round++;H.phase='pyr';
+  Object.assign(H,{v:SAVE,flips:0,gives:[],laid:[],pass:[],marked:[],gift:null,call:null,waive:-2,turn:H.round%H.players.length});H.sr={};H.mr={};H.gone=[];H.cnt={};H.bus=null;H.queue=[];H.round++;H.phase='pyr';
 }
 function act(u,m){
   if(!H||!m||typeof m!=='object')return;
@@ -398,9 +407,10 @@ function roundOver(){if(H.phase==='bus')return H.bus.done&&!H.queue.length;if(H.
 function hello(m){
   const n=String(m.n||'Gost').trim().slice(0,12)||'Gost', old=[...H.players,...H.wait].find(p=>p.u===m.u), was=online(m.u);
   seen.set(m.u,Date.now());if(H.gone)H.gone=H.gone.filter(x=>x!==m.u);
-  if(old){if(old.n===n&&was&&!m.first)return;old.n=n}
+  if(old){if(old.n===n&&was&&!m.first&&!H.wait.includes(old))return;old.n=n}
   else if(H.players.length+H.wait.length>=MAX){pub('p/'+m.u,{full:true});return}
   else(H.phase==='lobby'?H.players:H.wait).push({u:m.u,n});
+  seatLate();
   push();
 }
 function host(saved){
