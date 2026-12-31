@@ -147,7 +147,9 @@ button:disabled{opacity:.45}
 #v1{flex:none}
 #score{width:100%;border-collapse:collapse;background:var(--deep);border-radius:12px;font-size:16px}
 #score th{font-size:14px;font-weight:500;line-height:1.15;vertical-align:bottom}
-#score th,#score td{padding:7px 10px;text-align:right}
+#score th,#score td{padding:7px 8px;text-align:right}
+#score [colspan]{text-align:center;font-weight:700}
+#score :is(th,td):nth-child(4),#score [colspan]+[colspan]{border-left:1px solid #ffffff2b}
 #score :is(th,td):first-child{text-align:left;overflow-wrap:anywhere}
 #score td+td{font:800 22px/1 "Barlow Condensed",sans-serif}
 #score tbody tr{border-top:1px solid #ffffff2b}
@@ -181,7 +183,7 @@ button:disabled{opacity:.45}
     <button id="nextRider">Naslednji na bus</button>
     <button id="skip" class="alt">Ne čakaj, preskoči tega igralca</button>
   </div>
-  <table id="score"><thead><tr><th>Požirki</th><th>Runda</th><th>Skupaj</th><th>Zgrešeno na busu</th></tr></thead><tbody id="rows"></tbody></table>
+  <table id="score"><thead><tr><th></th><th colspan="2">Požirki</th><th colspan="2">Zgrešeno na busu</th></tr><tr><th>Ime</th><th>Runda</th><th>Skupaj</th><th>Runda</th><th>Skupaj</th></tr></thead><tbody id="rows"></tbody></table>
   <button id="next">Nova runda</button>
   <button id="toLobby" class="alt">Spremeni nastavitve</button>
   <p id="hostWait"></p>
@@ -192,7 +194,7 @@ button:disabled{opacity:.45}
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=11, SAVE=10;
+const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=12, SAVE=10;
 const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
 const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -233,7 +235,7 @@ function view(u){
   if(H.phase==='lobby')return v;
   const t=calc(), now=H.flips-1;
   Object.assign(v,{flips:H.flips,size:t.pyr.length,pyr:t.pyr.slice(0,H.flips),start:H.deck[t.pyr.length],left:t.left,max:t.max,end:t.end,riders:t.riders,turn:H.turn,call:H.call,gift:H.gift,marked:H.marked,piled:H.laid.map(x=>({at:x.at,c:t.hands[x.p][x.h].c})),can:i<0||H.pass.includes(i)?[]:t.can[i],kept:i>=0&&H.pass.includes(i)?t.can[i]:[],waiting:t.pend.length>0,owe:t.owe,gives:(H.gives||[]).filter(x=>x.at===now),hand:i<0?[]:t.hands[i],laid:t.hands.map(h=>h.filter(x=>now>=0&&x.at===now).map(x=>x.c))});
-  for(const k of['sr','st','miss'])v[k]=H.players.map(p=>(H[k]||{})[p.u]||0);
+  for(const k of['sr','st','mr','miss'])v[k]=H.players.map(p=>(H[k]||{})[p.u]||0);
   if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,more:H.queue.length,next:H.queue.map(q=>q.p)};}
   return v;
 }
@@ -250,7 +252,7 @@ function deal(){
   H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000)).slice(0,MAX);H.wait=[];
   if(H.players.length<2){H.phase='lobby';return}
   H.deck=shuffled(52*Math.ceil((sizeOf()+1+H.players.length*H.opt[1])/52));
-  Object.assign(H,{v:SAVE,flips:0,gives:[],laid:[],pass:[],marked:[],gift:null,call:null,waive:-2,turn:H.round%H.players.length});H.sr={};H.bus=null;H.queue=[];H.round++;H.phase='pyr';
+  Object.assign(H,{v:SAVE,flips:0,gives:[],laid:[],pass:[],marked:[],gift:null,call:null,waive:-2,turn:H.round%H.players.length});H.sr={};H.mr={};H.bus=null;H.queue=[];H.round++;H.phase='pyr';
 }
 function act(u,m){
   if(!H||!m||typeof m!=='object')return;
@@ -288,7 +290,7 @@ function act(u,m){
       if(!b.deck.length){const tops=b.piles.map(topOf);b.deck=shuffled(52).filter(c=>!tops.includes(c))}
       const c=b.deck.pop(), pile=b.piles[b.at], d=Math.sign(height(c)-height(topOf(pile))), hit=d===m.g;
       b.g=m.g;b.last=c;pile.push({c,ok:hit});
-      if(hit){b.at++;if(!d)b.same=true;else if(b.at===5)b.done=true}else{b.wrong=true;b.sips+=b.at+1;drink(i,b.at+1);H.miss=H.miss||{};H.miss[u]=(H.miss[u]||0)+1}
+      if(hit){b.at++;if(!d)b.same=true;else if(b.at===5)b.done=true}else{b.wrong=true;b.sips+=b.at+1;drink(i,b.at+1);for(const k of['mr','miss']){H[k]=H[k]||{};H[k][u]=(H[k][u]||0)+1}}
     }
     if(m.a==='again'&&b.wrong)Object.assign(b,{at:0,wrong:false,g:null,last:null,tries:b.tries+1});
     if(m.a==='keep'&&b.same){b.same=false;if(b.at===5)b.done=true}
@@ -397,7 +399,7 @@ function draw(){
   $('v0').hidden=bus;$('v1').hidden=!bus;
   $('next').hidden=$('toLobby').hidden=!(V.host&&over);
   $('hostWait').textContent=(V.wait.length?`Naslednjo rundo se pridružijo: ${V.wait.join(', ')}. `:'')+(V.host?'':over?'Čakamo, da gostitelj začne novo rundo.':bus?'':'');
-  put('rows',V.names.map((p,i)=>({n:p.n,i,r:+V.sr[i],t:+V.st[i],m:+V.miss[i]})).sort((a,b)=>b.t-a.t||a.i-b.i).map(x=>`<tr class="${x.i===V.me?'me':''}"><td>${esc(x.n)}${x.i===V.me?' (ti)':''}</td><td>${x.r}</td><td>${x.t}</td><td>${x.m}</td></tr>`).join(''));
+  put('rows',V.names.map((p,i)=>({n:p.n,i,r:+V.sr[i],t:+V.st[i],q:+V.mr[i],m:+V.miss[i]})).sort((a,b)=>b.t-a.t||a.i-b.i).map(x=>`<tr class="${x.i===V.me?'me':''}"><td>${esc(x.n)}${x.i===V.me?' (ti)':''}</td><td>${x.r}</td><td>${x.t}</td><td>${x.q}</td><td>${x.m}</td></tr>`).join(''));
   // po 12 sekundah čakanja gostiteljev gumb za naprej postane rumen
   const key=bus?['b',b.who,b.at,b.tries,b.same].join():[V.flips,V.turn,V.waiting,V.owe.join('.'),V.gift].join();
   if(key!==waitKey){waitKey=key;waitFrom=Date.now()}
