@@ -254,8 +254,8 @@ function host(saved){
   },push);
 }
 
-/* ---------- Povezava: vsak telefon je hkrati na dveh posrednikih, dovolj je, da dela eden ---------- */
-const BROKERS=window.BUS_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+/* ---------- Povezava: vsak telefon je hkrati na več posrednikih, dovolj je, da dela eden ---------- */
+const BROKERS=window.BUS_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://public:public@public.cloud.shiftr.io'];
 const linked=()=>nets.some(c=>c.connected);
 function pub(t,m){const d=JSON.stringify(m);for(const c of nets)if(c.connected)c.publish(TOP+code+'/'+t,d)}
 function dial(t,fn,ready){
