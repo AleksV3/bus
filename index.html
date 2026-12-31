@@ -100,6 +100,19 @@ button:disabled{opacity:.45}
 #emoPics button{background:#f6dfe2;padding:4px;height:auto}#emoPics svg{width:100%;display:block}
 #emoTxt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 #emoTxt button{font-size:16px;padding:6px;min-height:46px}
+#pij{position:fixed;inset:0;z-index:4;background:#ffd23f;color:var(--dark);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:6px;animation:show .2s both}
+#pij.late{animation-delay:1s}
+#pij p{font:800 34px/1.1 "Barlow Condensed",Impact,sans-serif;overflow-wrap:anywhere}
+#pij #pijA{font-size:84px;line-height:.95;color:var(--red)}
+#pij b{font:800 min(230px,36dvh)/.85 "Barlow Condensed",Impact,sans-serif;font-variant-numeric:tabular-nums}
+#pij b.bump{animation:bump .45s}
+#pij #pijTxt{font:700 19px/1.35 Barlow,sans-serif;min-height:52px;margin-top:8px}
+#pij button{width:min(100%,380px);min-height:72px;font-size:24px;background:var(--red);color:#fff}
+#vrsta{position:fixed;inset:0;z-index:5;pointer-events:none;display:grid;place-items:center;text-align:center;background:#7d0a1be6;color:#fff;font:800 72px/1 "Barlow Condensed",Impact,sans-serif;padding:20px;animation:flash 1.7s both}
+#call.mine{background:var(--sun);color:var(--dark);margin:0 -16px;padding:12px 16px}#call.mine button{background:var(--red);color:#fff}
+@keyframes show{from{opacity:0;transform:scale(1.08)}}
+@keyframes bump{40%{transform:scale(1.25)}}
+@keyframes flash{0%{opacity:0;transform:scale(1.2)}12%,75%{opacity:1;transform:none}100%{opacity:0}}
 #emos{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
 .emo{position:absolute;width:124px;text-align:center;color:var(--dark);animation:pop 2.8s both}
 .emo svg{width:104px;display:block;margin:0 auto -6px;overflow:visible}
@@ -210,12 +223,14 @@ button:disabled{opacity:.45}
 </section>
 </div>
 
+<div id="pij" role="alertdialog" aria-labelledby="pijA" hidden><p id="pijA">PIJ!</p><b id="pijN"></b><p id="pijW"></p><p id="pijTxt"></p><button id="spito"></button></div>
+<div id="vrsta" role="status" hidden></div>
 <div id="emos" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=14, SAVE=10;
+const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=15, SAVE=10;
 const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
 const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -230,20 +245,22 @@ const face=(c,x='')=>`<div class="card ${suit(c)%2?'r':''} ${x}" aria-label="${n
 const back='<div class="card b"></div>';
 const rowOf=(i,rows)=>{let r=0,s=0;while(i>=s+rows-r){s+=rows-r;r++}return r+1};
 
-let nets=[], role=null, code='', me='', V=null, shown=false, gen=0, lastSeen=0, lastQ=0, seq=0;
+let nets=[], role=null, code='', me='', V=null, shown=false, gen=0, lastSeen=0, lastQ=0, seq=0, lastTerm=0, lastCode='', bak=null, quietTicks=0, lastTick=0;
+const TAB=Math.random().toString(36).slice(2);
 
 /* ---------- Gostitelj: edini hrani celotno igro in vsakemu pošlje samo njegov pogled ---------- */
 let H=null; const seen=new Map(), acts=new Set();
 const sizeOf=()=>H.opt[0]*(H.opt[0]+1)/2;
 const online=(u,ms=12000)=>u===uid||Date.now()-(seen.get(u)||0)<ms;
+const away=p=>(H.gone||[]).includes(H.players[p].u);
 function calc(){
   const pyr=H.deck.slice(0,sizeOf()), per=H.opt[1], now=H.flips-1;
   const hands=H.players.map((_,p)=>H.deck.slice(pyr.length+1+p*per,pyr.length+1+(p+1)*per).map((c,h)=>({c,at:(H.laid.find(x=>x.p===p&&x.h===h)||{at:-1}).at})));
   const left=hands.map(h=>h.filter(x=>x.at<0).length), max=Math.max(0,...left);
   const can=hands.map(h=>now<0?[]:h.flatMap((x,k)=>x.at<0&&rank(x.c)===rank(pyr[now])?[k]:[]));          // kdo ima isto številko
-  const pend=can.flatMap((c,p)=>c.length&&!H.pass.includes(p)?[p]:[]);                          // kdo še ni izbral
+  const pend=can.flatMap((c,p)=>c.length&&!H.pass.includes(p)&&!away(p)?[p]:[]);                          // kdo še ni izbral
   const quota=hands.map(h=>now<0?0:rowOf(now,H.opt[0])*h.filter(x=>x.at===now).length);
-  const owe=H.waive===now?[]:quota.flatMap((q,p)=>q>H.gives.filter(x=>x.at===now&&x.from===p).reduce((a,x)=>a+x.n,0)?[p]:[]);
+  const owe=H.waive===now?[]:quota.flatMap((q,p)=>!away(p)&&q>H.gives.filter(x=>x.at===now&&x.from===p).reduce((a,x)=>a+x.n,0)?[p]:[]);
   const end=H.flips===pyr.length&&!pend.length&&H.gift===null;
   const riders=end?hands.flatMap((_,p)=>Array(H.marked.filter(x=>x===p).length+(max&&left[p]===max?1:0)).fill(p)):[];
   return{pyr,hands,left,max,can,pend,quota,owe,end,riders,blocked:!!pend.length||!!owe.length||H.gift!==null};
@@ -252,7 +269,7 @@ const drink=(p,n)=>{const u=H.players[p].u;for(const k of['sr','st']){H[k]=H[k]|
 function nextTurn(){const n=H.players.length;for(let k=1;k<=n;k++){const j=(H.turn+k)%n;if(online(H.players[j].u)){H.turn=j;return}}H.turn=(H.turn+1)%n}
 function view(u){
   const i=H.players.findIndex(p=>p.u===u);
-  const v={ver:VER,phase:H.phase,code,opt:H.opt,round:H.round,me:i,host:u===uid,names:H.players.map(p=>({n:p.n,on:online(p.u)})),wait:H.wait.map(p=>p.n)};
+  const v={ver:VER,term:H.term||0,boss:H.players.findIndex(p=>p.u===uid),phase:H.phase,code,opt:H.opt,round:H.round,me:i,host:u===uid,names:H.players.map(p=>({n:p.n,on:online(p.u)})),wait:H.wait.map(p=>p.n)};
   if(H.phase==='lobby')return v;
   const t=calc(), now=H.flips-1;
   Object.assign(v,{flips:H.flips,size:t.pyr.length,pyr:t.pyr.slice(0,H.flips),start:H.deck[t.pyr.length],left:t.left,max:t.max,end:t.end,riders:t.riders,turn:H.turn,call:H.call,gift:H.gift,marked:H.marked,piled:H.laid.map(x=>({at:x.at,c:t.hands[x.p][x.h].c})),can:i<0||H.pass.includes(i)?[]:t.can[i],kept:i>=0&&H.pass.includes(i)?t.can[i]:[],waiting:t.pend.length>0,owe:t.owe,gives:(H.gives||[]).filter(x=>x.at===now),hand:i<0?[]:t.hands[i],laid:t.hands.map(h=>h.filter(x=>now>=0&&x.at===now).map(x=>x.c))});
@@ -260,10 +277,31 @@ function view(u){
   if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,more:H.queue.length,next:H.queue.map(q=>q.p)};}
   return v;
 }
+const nextHosts=()=>H.players.filter(p=>p.u!==uid&&online(p.u)).slice(0,2).map(p=>p.u);
+const beat=()=>pub('h',{a:'host',u:uid,tab:TAB,term:H.term||0});
+// nekdo je odšel: igra ga ne čaka več
+function depart(u){
+  seen.delete(u);H.wait=H.wait.filter(p=>p.u!==u);
+  if(H.phase==='lobby'){H.players=H.players.filter(p=>p.u!==u);return}
+  const i=H.players.findIndex(p=>p.u===u);if(i<0)return;
+  H.gone=[...(H.gone||[]).filter(x=>x!==u),u];
+  if(H.phase==='pyr'){if(H.gift===i)H.gift=null;if(H.turn===i)nextTurn()}
+  if(H.phase==='bus'){const b=H.bus;if(b.who===i&&!b.done){b.done=true;b.wrong=b.same=false;b.skipped=true}}
+}
+// prevzem: nov gostitelj nadaljuje isto igro z višjo številko mandata
+function takeOver(state){
+  const old=state.hostU;state.term=Math.max(lastTerm,state.term||0)+1;
+  host({code,H:state});seen.delete(old);if(old&&old!==uid)depart(old);
+  note('Zdaj ti vodiš igro. Telefon naj ostane prižgan.');push();
+}
+function stepDown(term){H=null;store.del('bus-host');lastCode=code;lastTerm=term;join();note('Medtem je igro prevzel nekdo drug. Igraš naprej.')}
+let noteTo=0;function note(t){clearTimeout(noteTo);noteTo=1;net(t);noteTo=setTimeout(()=>{noteTo=0;net('')},6000)}
 function push(){
-  if(!H)return;store.set('bus-host',{code,H});
+  if(!H)return;
   seq=Math.max(seq+1,Date.now());
-  for(const p of[...H.players,...H.wait])if(p.u!==uid)pub('p/'+p.u,{q:seq,v:view(p.u)});
+  store.set('bus-host',{code,H});H.hostU=uid;const heirs=nextHosts();
+  for(const p of[...H.players,...H.wait])if(p.u!==uid){const k=heirs.indexOf(p.u);pub('p/'+p.u,{q:seq,v:view(p.u),...(k>=0?{bak:H,k}:{})})}
+  beat();
   V=view(uid);draw();
 }
 /* pet odprtih kupčkov; nova karta gre na kupček, pri katerem igralec ugiba */
@@ -301,7 +339,7 @@ function deal(){
   H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000)).slice(0,MAX);H.wait=[];
   if(H.players.length<2){H.phase='lobby';return}
   H.deck=shuffled(52*Math.ceil((sizeOf()+1+H.players.length*H.opt[1])/52));
-  Object.assign(H,{v:SAVE,flips:0,gives:[],laid:[],pass:[],marked:[],gift:null,call:null,waive:-2,turn:H.round%H.players.length});H.sr={};H.mr={};H.bus=null;H.queue=[];H.round++;H.phase='pyr';
+  Object.assign(H,{v:SAVE,flips:0,gives:[],laid:[],pass:[],marked:[],gift:null,call:null,waive:-2,turn:H.round%H.players.length});H.sr={};H.mr={};H.gone=[];H.bus=null;H.queue=[];H.round++;H.phase='pyr';
 }
 function act(u,m){
   if(!H||!m||typeof m!=='object')return;
@@ -359,7 +397,7 @@ function relay(u,m){
 function roundOver(){if(H.phase==='bus')return H.bus.done&&!H.queue.length;if(H.phase!=='pyr')return false;const t=calc();return t.end&&!t.riders.length}
 function hello(m){
   const n=String(m.n||'Gost').trim().slice(0,12)||'Gost', old=[...H.players,...H.wait].find(p=>p.u===m.u), was=online(m.u);
-  seen.set(m.u,Date.now());
+  seen.set(m.u,Date.now());if(H.gone)H.gone=H.gone.filter(x=>x!==m.u);
   if(old){if(old.n===n&&was&&!m.first)return;old.n=n}
   else if(H.players.length+H.wait.length>=MAX){pub('p/'+m.u,{full:true});return}
   else(H.phase==='lobby'?H.players:H.wait).push({u:m.u,n});
@@ -371,12 +409,16 @@ function host(saved){
     code=Array.from({length:4},()=>'ABCDEFGHJKLMNPRSTUVZ'[Math.floor(Math.random()*20)]).join('');
     H={phase:'lobby',opt:[5,4],round:0,players:[{u:uid,n:me}],wait:[]};
   }
-  net('Odpiram sobo …');
+  for(const p of[...H.players,...H.wait])seen.set(p.u,Date.now());
+  store.set('bus-tab',TAB);net('Odpiram sobo …');
   dial('h',m=>{
+    if(m.a==='host'){
+      if(m.tab===TAB||m.u===uid)return;const mine=H.term||0;
+      if(m.term>mine||m.term===mine&&m.u<uid)stepDown(m.term);else beat();return}
     if(typeof m.u!=='string'||!/^\w{5,40}$/.test(m.u)||m.u===uid)return;
     if(m.a==='join'){hello(m);return}
     if(m.a==='emote'){relay(m.u,m);return}
-    if(m.a==='bye'){seen.delete(m.u);if(H.phase==='lobby')H.players=H.players.filter(p=>p.u!==m.u);H.wait=H.wait.filter(p=>p.u!==m.u);push();return}
+if(m.a==='bye'){depart(m.u);push();return}
     if(acts.has(m.id))return;acts.add(m.id);if(acts.size>500)acts.delete(acts.values().next().value);
     seen.set(m.u,Date.now());act(m.u,m);
   },push);
@@ -401,13 +443,19 @@ function dial(t,fn,ready){
 /* ---------- Igralec ---------- */
 let since=0;
 function join(){
-  stop();role='guest';lastQ=0;since=lastSeen=Date.now();net('Povezujem …');
+  stop();role='guest';lastQ=0;bak=null;quietTicks=0;if(code!==lastCode){lastCode=code;lastTerm=0}
+  since=lastSeen=Date.now();net('Povezujem …');
   dial('p/'+uid,m=>{
     if(m.full){leave();err('Soba je polna.');return}
+    if(m.take){takeOver(m.take);return}
     if(m.emo){showEmo(m.emo);return}
-    if(!m.v||!(m.q>lastQ))return;
+    if(!m.v)return;
     if(m.v.ver>VER&&location.search!=='?v='+(+m.v.ver)&&location.search!=='?test'){location.replace(location.pathname+'?v='+(+m.v.ver)+'#'+code);return}
-    if((m.v.ver||0)<VER){lastSeen=Date.now();net('Gostitelj ima staro različico igre. Naj osveži stran.');return}
+    // star zavihek z isto sobo ne sme motiti igre
+    if((m.v.ver||0)<VER){if(!V){since=Date.now();net('Gostitelj ima odprto staro različico igre. Naj osveži stran.')}return}
+    const term=m.v.term||0;if(term<lastTerm)return;if(term>lastTerm){lastTerm=term;lastQ=0}
+    if(!(m.q>lastQ))return;
+    bak=m.bak?{H:m.bak,k:m.k}:null;quietTicks=0;
     lastQ=m.q;lastSeen=Date.now();net('');if(!V)awake();V=m.v;store.set('bus-room',{code});draw();
   },()=>knock(true));
 }
@@ -416,18 +464,23 @@ const send=m=>{if(role==='host')act(uid,m);else pub('h',{...m,u:uid,id:Math.rand
 setInterval(()=>{
   if(role==='host'&&linked())push();
   if(role!=='guest')return;
-  const quiet=Date.now()-lastSeen>9000;
+  const quiet=Date.now()-lastSeen>9000, nowT=Date.now();
+  // gostitelja ni več: igro prevzame prvi naslednik, če tudi njega ni, drugi
+  if(nowT-lastTick>6000||!linked()||document.hidden)quietTicks=0;else if(V&&nowT-lastSeen>3500)quietTicks++;
+  lastTick=nowT;
+  if(bak&&quietTicks>=(V.phase==='lobby'?30:6)+bak.k*4){takeOver(bak.H);return}
   if(linked())knock(quiet||!V);
   if(!V&&Date.now()-since>15000){const l=linked();leave();err(l?'Ta soba se ne oglasi. Preveri kodo in ali ima gostitelj igro odprto na zaslonu.':'Ni povezave s strežnikom. Preveri internet ali poskusi z mobilnimi podatki.')}
-  else if(V&&quiet)net(linked()?'Gostitelj se ne oglasi. Naj odpre igro na svojem telefonu.':'Ni povezave. Povezujem znova …');
+  else if(V&&quiet)net(linked()?'Gostitelj se ne oglasi. Če ga ne bo nazaj, igro kmalu prevzame nekdo drug.':'Ni povezave. Povezujem znova …');
 },3000);
 function stop(){gen++;for(const c of nets)try{c.end(true)}catch(e){}nets=[];seen.clear()}
 function leave(){
   if(role==='guest')pub('h',{a:'bye',u:uid});
+  if(role==='host'&&H){const u=nextHosts()[0];if(u){H.hostU=uid;pub('p/'+u,{take:H})}}
   const old=nets;nets=[];setTimeout(()=>old.forEach(c=>c.end(true)),500);stop();
   if(role==='host')store.del('bus-host');store.del('bus-room');role=null;inv='';try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}V=H=null;shown=false;net('');draw();
 }
-function net(t){$('net').textContent=t;$('net').hidden=!t}
+function net(t){if(!t&&noteTo)return;$('net').textContent=t;$('net').hidden=!t}
 function err(t){$('err').textContent=t}
 let lock=null;async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{
@@ -441,7 +494,37 @@ let inv='', html={}, waitKey='', waitFrom=0;const put=(i,h)=>{if(html[i]!==h){ht
 const times=(a,n)=>a.filter(x=>x===n).length;
 const group=a=>[...new Set(a)].map(i=>V.names[i].n+(times(a,i)>1?` ${times(a,i)}×`:'')).join(', ');
 const link=()=>location.href.split('#')[0]+'#'+code;
+// opozorila čez cel zaslon: koliko moraš spiti in kdaj si na vrsti
+let ack=null, ackCode='', dueWas=0, turnKey='', flashTo=0;
+const buzz=x=>{try{navigator.vibrate?.(x)}catch(e){}};
+function alerts(){
+  const me=V?V.me:-1, on=V&&V.phase!=='lobby'&&me>=0;
+  if(!on){$('pij').hidden=$('vrsta').hidden=true;turnKey='';dueWas=0;if(!V)ack=null;return}
+  if(ackCode!==V.code||ack===null){ack=V.st[me];ackCode=V.code}
+  if(V.st[me]<ack)ack=V.st[me];
+  const b=V.bus, due=V.st[me]-ack, bust=b&&b.who===me&&b.wrong, now=V.flips-1;
+  const go=b?b.who===me&&!b.done:V.turn===me&&!V.waiting&&!V.owe.length&&V.gift===null&&!V.end&&V.flips<V.size;
+  $('pij').hidden=!due;$('pij').classList.toggle('late',!!bust);
+  if(due){
+    $('pijN').textContent=due;$('pijW').textContent=sips(due).replace(/^\d+ /,'');
+    const c=V.call, from=b?[]:V.gives.filter(x=>x.to===me).map(x=>`${V.names[x.from].n} ${x.n}×`), t=[];
+    if(bust)t.push(`Narobe, prišla je ${name(b.last)}.`);
+    if(!b&&c&&!c.ok&&c.who===me)t.push(`Narobe ugibanje: ${c.n}×`);
+    if(from.length)t.push('Od: '+from.join(', '));
+    if(go&&!b)t.push('Potem si na vrsti ti!');
+    $('pijTxt').textContent=t.join('. ').replace('..','.');
+    $('spito').textContent=bust?'Spito, začni znova':'Spito!';
+    if(due>dueWas){buzz([200,80,200]);const n=$('pijN');n.classList.remove('bump');void n.offsetWidth;n.classList.add('bump')}
+  }
+  dueWas=due;
+  // na vrsti: enkrat ob vsaki novi vrsti, ko ni več treba piti
+  const key=go?(b?`b${V.round}.${b.next.length}.${b.who}`:`p${V.round}.${V.flips}`):'';
+  if(!key)turnKey='';
+  else if(key!==turnKey&&!due){turnKey=key;const f=$('vrsta');clearTimeout(flashTo);f.hidden=true;void f.offsetWidth;f.textContent=b?'Tvoj bus!':'Ti si na vrsti!';f.hidden=false;buzz(300);flashTo=setTimeout(()=>f.hidden=true,1700)}
+}
+$('spito').onclick=()=>{const b=V.bus;ack=V.st[V.me];if(b&&b.who===V.me&&b.wrong)send({a:'again'});draw()};
 function draw(){
+  alerts();
   const s=!V?'home':V.phase==='lobby'?'lobby':'game';
   for(const x of['home','lobby','game'])$(x).hidden=x!==s;
   if(s==='home'){
@@ -453,7 +536,7 @@ function draw(){
     $('bigcode').textContent=V.code;
     if(html.q!==V.code){html.q=V.code;try{const q=qrcode(0,'M');q.addData(link());q.make();$('qr').innerHTML=q.createSvgTag({scalable:true,margin:0})}catch(e){$('qr').hidden=true}}
     $('pplHead').textContent=`V sobi: ${V.names.length}`;
-    put('people',V.names.map((p,i)=>`<span class="${p.on?'':'offl'}">${esc(p.n)}${i===V.me?' (ti)':''}</span>`).join(''));
+    put('people',V.names.map((p,i)=>`<span class="${p.on?'':'offl'}">${esc(p.n)}${i===V.me?' (ti)':''}${i===V.boss?', gostitelj':''}</span>`).join(''));
     put('opts',OPT.map(([l],i)=>`<div class="row"><span class="grow">${l}</span>${V.host?`<button class="step alt" data-o="${i}" data-d="-1" aria-label="${l}: manj">−</button>`:''}<span class="num">${+V.opt[i]}</span>${V.host?`<button class="step alt" data-o="${i}" data-d="1" aria-label="${l}: več">+</button>`:''}</div>`).join(''));
     $('sum').textContent=`V piramidi: ${cards(V.opt[0]*(V.opt[0]+1)/2)}.`;
     $('begin').hidden=!V.host;$('begin').disabled=V.names.length<2;
@@ -492,7 +575,7 @@ function draw(){
   $('deal').hidden=!head;$('dealHead').textContent=head;$('dealTxt').textContent=txt;put('dealTo',btn);
   // kdo je na vrsti
   const blocked=V.waiting||busy.length||V.gift!==null, mineTurn=V.turn===me&&!blocked, last=V.flips===V.size, whoT=V.names[V.turn].n;
-  $('call').hidden=V.end;$('callBtns').hidden=!mineTurn||last;
+  $('call').hidden=V.end;$('callBtns').hidden=!mineTurn||last;$('call').classList.toggle('mine',mineTurn&&!last);
   $('callTxt').textContent=V.gift!==null?`${V.names[V.gift].n} izbira, komu da bus.`:V.waiting?'Čakamo, ali bo kdo dal karto dol.':busy.length?`Požirke še deli: ${busy.map(i=>V.names[i].n).join(', ')}.`:mineTurn?`Ti si na vrsti! Bo naslednja karta višja, ista ali nižja od ${name(now<0?V.start:V.pyr[now])}?`:`Na vrsti: ${whoT}. Ugiba naslednjo karto.`;
   $('force').hidden=!V.host||mineTurn;$('force').textContent=blocked?'Ne čakaj več, gremo naprej':`Ne čakaj, preskoči: ${whoT}`;
   put('keptBox',V.kept.map(h=>`<button class="alt" data-m="lay" data-h="${h}">Vseeno daj dol ${name(V.hand[h].c)}</button>`).join(''));
@@ -561,6 +644,8 @@ function invited(){
   if(room&&room.code===c&&$('nameIn').value)$('join').click(); // osvežitev strani: nazaj v isto sobo
 }
 addEventListener('hashchange',invited);
+// igra naj teče samo v enem zavihku
+addEventListener('storage',e=>{if(e.key==='bus-tab'&&role==='host'&&store.get('bus-tab')!==TAB){stop();role=null;V=H=null;inv='';net('');draw();err('Igra je odprta v drugem zavihku. Ta zavihek lahko zapreš.')}});
 draw();invited();
 }
 </script>
