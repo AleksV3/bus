@@ -128,6 +128,7 @@ button:disabled{opacity:.45}
 #guess{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 #guess button{min-height:72px;font-size:20px;padding:6px}
 #give{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#score{display:grid;gap:8px}
 #hostWait{font-size:16px}
 </style>
 <section id="game" hidden>
@@ -151,6 +152,7 @@ button:disabled{opacity:.45}
     <div id="give"></div>
     <button id="keep" class="alt"></button>
     <button id="again">Nazaj na prvo postajo</button>
+    <div id="score"><p>Zgrešeno na busu, vse runde skupaj</p><div class="who" id="missWho"></div></div>
     <button id="nextRider">Naslednji na bus</button>
     <button id="skip" class="alt">Preskoči tega igralca</button>
   </div>
@@ -197,7 +199,7 @@ function view(u){
   if(H.phase==='lobby')return v;
   const t=calc(), now=H.flips-1;
   Object.assign(v,{flips:H.flips,size:t.pyr.length,pyr:t.pyr.slice(0,H.flips),left:t.left,max:t.max,end:t.end,riders:t.riders,gives:(H.gives||[]).filter(x=>x.at===now),hand:i<0?[]:t.hands[i],laid:t.hands.map(h=>h.filter(x=>now>=0&&x.at===now).map(x=>x.c))});
-  if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,road:b.deck.slice(0,b.at+1+(b.wrong?1:0)),more:H.queue.length}}
+  if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,road:b.deck.slice(0,b.at+1+(b.wrong?1:0)),more:H.queue.length};v.miss=H.players.map(p=>(H.miss||{})[p.u]||0)}
   return v;
 }
 function push(){
@@ -237,7 +239,7 @@ function act(u,m){
   if(ride&&!b.done){
     if(m.a==='guess'&&!b.wrong&&!b.same&&[1,0,-1].includes(m.g)&&m.at===b.at){
       const d=Math.sign(rank(b.deck[b.at+1])-rank(b.deck[b.at]));b.g=m.g;
-      if(d===m.g){b.at++;if(!d)b.same=true;else if(b.at===5)b.done=true}else{b.wrong=true;b.sips+=b.at+1}
+      if(d===m.g){b.at++;if(!d)b.same=true;else if(b.at===5)b.done=true}else{b.wrong=true;b.sips+=b.at+1;H.miss=H.miss||{};H.miss[u]=(H.miss[u]||0)+1}
     }
     if(m.a==='again'&&b.wrong)H.bus=newBus(b.who,b.tries+1,b.sips);
     if(m.a==='keep'&&b.same){b.same=false;if(b.at===5)b.done=true}
@@ -372,12 +374,15 @@ function drawBus(b){
   const mine=b.who===V.me, nm=V.names[b.who].n, top=b.road[b.at];
   put('road',Array.from({length:6},(_,i)=>i<b.road.length?face(b.road[i],b.wrong&&i===b.at+1?'bad':b.same&&i===b.at?'same':''):back).join(''));
   $('busHead').textContent=b.done?'Konec vožnje!':b.same?(mine?'Ista! Lahko podaš bus':`${nm}: ista!`):`${mine?'Tvoj bus':'Na busu: '+nm}, postaja ${b.at+1} od 5`;
+  const missed=b.tries-1+(b.wrong?1:0), all=V.miss||[];
+  put('missWho',V.names.map((p,i)=>`<div class="${i===b.who?'hit':''} ${i===V.me?'me':''}">${i===V.me?'Ti':esc(p.n)}<b>${+all[i]||0}</b></div>`).join(''));
   const last=b.g===null?'':`Ugibanje: ${G[b.g]}. `;
-  $('busSay').textContent=b.done?(b.skipped?`${nm}: vožnja je preskočena.`:`${mine?'Ti':nm}: poskusi ${b.tries}, skupaj ${sips(b.sips)}.`)
+  $('busSay').textContent=b.done?(b.skipped?`${nm}: vožnja je preskočena.`:`${mine?'Ti':nm}: zgrešeno ${missed}×, skupaj ${sips(b.sips)}.`)
     :b.same?(mine?`${name(top)} je ista številka. Komu daš bus?`:`${last}Pravilno! ${nm} izbira, kdo dobi bus.`)
     :b.wrong?`${last}${name(b.road[b.at+1])}, narobe! ${mine?'Spij':nm+' spije'} ${sips(b.at+1)} in ${mine?'začni':'začne'} znova.`
     :mine?(b.from!==undefined&&b.tries===1&&!b.at?`Bus ti pošilja ${V.names[b.from].n}! `:'')+`Bo naslednja karta višja, ista ali nižja od ${name(top)}?`
     :`${b.at?last+'Pravilno! ':''}${nm} ugiba, kaj pride za ${name(top)}.`;
+  if(missed&&!b.done)$('busSay').textContent+=` Ta vožnja: zgrešeno ${missed}×.`;
   $('guess').hidden=!mine||b.wrong||b.same||b.done;$('again').hidden=!mine||!b.wrong;
   $('give').hidden=$('keep').hidden=!(mine&&b.same);
   put('give',mine&&b.same?V.names.map((p,i)=>i===b.who?'':`<button data-p="${i}">${esc(p.n)}</button>`).join(''):'');
