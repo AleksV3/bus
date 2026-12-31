@@ -120,12 +120,18 @@ button:disabled{opacity:.45}
 #hand .off{opacity:.35}
 #show{min-width:88px;padding:10px;background:#fff}
 .act{display:grid;grid-template-columns:1fr auto;gap:10px;position:sticky;bottom:0;padding:4px 0 8px;background:var(--red)}
-#road{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
-#road .card{font-size:24px}
-#road .bad,#road .same{outline:4px solid var(--sun)}
+#road{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:start;padding-top:4px}
+#road .card{width:100%;font-size:30px;position:relative}
+#road .card+.card{margin-top:calc(var(--gap) - 140%)}
+#road .under{flex-direction:row;justify-content:flex-start;align-items:flex-start;gap:2px;padding:4px 0 0 6px;font-size:19px;box-shadow:0 0 0 1px #0003}
+#road .bad{background:#ffc4cb}
+#road .bad::after{content:"✗";position:absolute;right:5px;top:4px;font:800 17px/1 system-ui,sans-serif;color:#b8142b}
+#road .now{outline:4px solid var(--sun)}
+#road small{display:block;text-align:center;font-size:14px}
 #busHead{overflow-wrap:anywhere}
 #busSay{min-height:54px;font-size:19px}
-#guess{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#guess,#again{position:sticky;bottom:0;z-index:1}
+#guess{background:var(--red);padding:8px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 #guess button{min-height:72px;font-size:20px;padding:6px}
 #give{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #score{display:grid;gap:8px}
@@ -151,7 +157,7 @@ button:disabled{opacity:.45}
     <div id="guess"><button data-g="1">Višja</button><button data-g="0">Ista</button><button data-g="-1">Nižja</button></div>
     <div id="give"></div>
     <button id="keep" class="alt"></button>
-    <button id="again">Nazaj na prvo postajo</button>
+    <button id="again">Nazaj na prvi kupček</button>
     <div id="score"><p>Zgrešeno na busu, vse runde skupaj</p><div class="who" id="missWho"></div></div>
     <button id="nextRider">Naslednji na bus</button>
     <button id="skip" class="alt">Preskoči tega igralca</button>
@@ -166,7 +172,7 @@ button:disabled{opacity:.45}
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12;
+const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=7;
 const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
 const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -195,11 +201,11 @@ function calc(){
 }
 function view(u){
   const i=H.players.findIndex(p=>p.u===u);
-  const v={phase:H.phase,code,opt:H.opt,round:H.round,me:i,host:u===uid,names:H.players.map(p=>({n:p.n,on:online(p.u)})),wait:H.wait.map(p=>p.n)};
+  const v={ver:VER,phase:H.phase,code,opt:H.opt,round:H.round,me:i,host:u===uid,names:H.players.map(p=>({n:p.n,on:online(p.u)})),wait:H.wait.map(p=>p.n)};
   if(H.phase==='lobby')return v;
   const t=calc(), now=H.flips-1;
   Object.assign(v,{flips:H.flips,size:t.pyr.length,pyr:t.pyr.slice(0,H.flips),left:t.left,max:t.max,end:t.end,riders:t.riders,gives:(H.gives||[]).filter(x=>x.at===now),hand:i<0?[]:t.hands[i],laid:t.hands.map(h=>h.filter(x=>now>=0&&x.at===now).map(x=>x.c))});
-  if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,road:b.deck.slice(0,b.at+1+(b.wrong?1:0)),more:H.queue.length};v.miss=H.players.map(p=>(H.miss||{})[p.u]||0)}
+  if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,more:H.queue.length};v.miss=H.players.map(p=>(H.miss||{})[p.u]||0)}
   return v;
 }
 function push(){
@@ -208,7 +214,9 @@ function push(){
   for(const p of[...H.players,...H.wait])if(p.u!==uid)pub('p/'+p.u,{q:seq,v:view(p.u)});
   V=view(uid);draw();
 }
-const newBus=(who,tries=1,s=0)=>({who,deck:shuffled(52),at:0,wrong:false,same:false,done:false,tries,sips:s,g:null});
+/* pet odprtih kupčkov; nova karta gre na kupček, pri katerem igralec ugiba */
+const newBus=who=>{const d=shuffled(52);return{who,piles:d.splice(0,5).map(c=>[{c}]),deck:d,at:0,wrong:false,same:false,done:false,tries:1,sips:0,g:null,last:null}};
+const topOf=p=>p[p.length-1].c;
 function deal(){
   H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000)).slice(0,MAX);H.wait=[];
   if(H.players.length<2){H.phase='lobby';return}
@@ -238,12 +246,14 @@ function act(u,m){
   if((host||ride)&&m.a==='nextRider'&&b&&b.done&&H.queue.length)H.bus=newBus(H.queue.shift());
   if(ride&&!b.done){
     if(m.a==='guess'&&!b.wrong&&!b.same&&[1,0,-1].includes(m.g)&&m.at===b.at){
-      const d=Math.sign(height(b.deck[b.at+1])-height(b.deck[b.at]));b.g=m.g;
-      if(d===m.g){b.at++;if(!d)b.same=true;else if(b.at===5)b.done=true}else{b.wrong=true;b.sips+=b.at+1;H.miss=H.miss||{};H.miss[u]=(H.miss[u]||0)+1}
+      if(!b.deck.length){const tops=b.piles.map(topOf);b.deck=shuffled(52).filter(c=>!tops.includes(c))}
+      const c=b.deck.pop(), pile=b.piles[b.at], d=Math.sign(height(c)-height(topOf(pile))), hit=d===m.g;
+      b.g=m.g;b.last=c;pile.push({c,ok:hit});
+      if(hit){b.at++;if(!d)b.same=true;else if(b.at===5)b.done=true}else{b.wrong=true;b.sips+=b.at+1;H.miss=H.miss||{};H.miss[u]=(H.miss[u]||0)+1}
     }
-    if(m.a==='again'&&b.wrong)H.bus=newBus(b.who,b.tries+1,b.sips);
+    if(m.a==='again'&&b.wrong)Object.assign(b,{at:0,wrong:false,g:null,last:null,tries:b.tries+1});
     if(m.a==='keep'&&b.same){b.same=false;if(b.at===5)b.done=true}
-    if(m.a==='give'&&b.same&&H.players[m.p]&&m.p!==i){H.queue=H.queue.filter(x=>x!==m.p);H.bus=newBus(m.p);H.bus.from=i}
+    if(m.a==='give'&&b.same&&H.players[m.p]&&m.p!==i){H.queue=H.queue.filter(x=>x!==m.p);H.bus=Object.assign(newBus(m.p),{piles:b.piles,deck:b.deck,from:i})}
   }
   push();
 }
@@ -258,7 +268,7 @@ function hello(m){
 }
 function host(saved){
   stop();role='host';
-  if(saved){code=saved.code;H=saved.H}else{
+  if(saved){code=saved.code;H=saved.H;if(H.bus&&!H.bus.piles)H.bus=newBus(H.bus.who)}else{
     code=Array.from({length:4},()=>'ABCDEFGHJKLMNPRSTUVZ'[Math.floor(Math.random()*20)]).join('');
     H={phase:'lobby',opt:[5,4],round:0,players:[{u:uid,n:me}],wait:[]};
   }
@@ -295,6 +305,8 @@ function join(){
   dial('p/'+uid,m=>{
     if(m.full){leave();err('Soba je polna.');return}
     if(!m.v||!(m.q>lastQ))return;
+    if(m.v.ver>VER&&location.search!=='?v='+(+m.v.ver)&&location.search!=='?test'){location.replace(location.pathname+'?v='+(+m.v.ver)+'#'+code);return}
+    if((m.v.ver||0)<VER){lastSeen=Date.now();net('Gostitelj ima staro različico igre. Naj osveži stran.');return}
     lastQ=m.q;lastSeen=Date.now();net('');if(!V)awake();V=m.v;store.set('bus-room',{code});draw();
   },()=>knock(true));
 }
@@ -371,17 +383,19 @@ function draw(){
   $('toBus').hidden=!(V.host&&V.end&&V.max);
 }
 function drawBus(b){
-  const mine=b.who===V.me, nm=V.names[b.who].n, top=b.road[b.at];
-  put('road',Array.from({length:6},(_,i)=>i<b.road.length?face(b.road[i],b.wrong&&i===b.at+1?'bad':b.same&&i===b.at?'same':''):back).join(''));
-  $('busHead').textContent=b.done?'Konec vožnje!':b.same?(mine?'Ista! Lahko podaš bus':`${nm}: ista!`):`${mine?'Tvoj bus':'Na busu: '+nm}, postaja ${b.at+1} od 5`;
+  const mine=b.who===V.me, nm=V.names[b.who].n, top=b.at<5?topOf(b.piles[b.at]):null, lastC=b.last;
+  put('road',b.piles.map((p,i)=>{
+    const cut=Math.max(0,p.length-16), show=p.slice(cut), gap=show.length>8?24:29;
+    return`<div style="--gap:${gap}px">${cut?`<small>+${cut}</small>`:''}${show.map((x,j)=>face(x.c,(j<show.length-1?'under ':'')+(x.ok===false?'bad ':'')+(j===show.length-1&&i===b.at&&!b.done&&!b.same?'now':''))).join('')}</div>`}).join(''));
+  $('busHead').textContent=b.done?'Konec vožnje!':b.same?(mine?'Ista! Lahko podaš bus':`${nm}: ista!`):`${mine?'Tvoj bus':'Na busu: '+nm}, kupček ${b.at+1} od 5`;
   const missed=b.tries-1+(b.wrong?1:0), all=V.miss||[];
   put('missWho',V.names.map((p,i)=>`<div class="${i===b.who?'hit':''} ${i===V.me?'me':''}">${i===V.me?'Ti':esc(p.n)}<b>${+all[i]||0}</b></div>`).join(''));
   const last=b.g===null?'':`Ugibanje: ${G[b.g]}. `;
   $('busSay').textContent=b.done?(b.skipped?`${nm}: vožnja je preskočena.`:`${mine?'Ti':nm}: zgrešeno ${missed}×, skupaj ${sips(b.sips)}.`)
-    :b.same?(mine?`${name(top)} je ista številka. Komu daš bus?`:`${last}Pravilno! ${nm} izbira, kdo dobi bus.`)
-    :b.wrong?`${last}${name(b.road[b.at+1])}, narobe! ${mine?'Spij':nm+' spije'} ${sips(b.at+1)} in ${mine?'začni':'začne'} znova.`
+    :b.same?(mine?`${name(lastC)} je ista številka. Komu daš bus?`:`${last}Pravilno! ${nm} izbira, kdo dobi bus.`)
+    :b.wrong?`${last}${name(lastC)}, narobe! ${mine?'Spij':nm+' spije'} ${sips(b.at+1)} in ${mine?'začni':'začne'} znova.`
     :mine?(b.from!==undefined&&b.tries===1&&!b.at?`Bus ti pošilja ${V.names[b.from].n}! `:'')+`Bo naslednja karta višja, ista ali nižja od ${name(top)}? As je najnižji.`
-    :`${b.at?last+'Pravilno! ':''}${nm} ugiba, kaj pride za ${name(top)}.`;
+    :`${b.at?last+'Pravilno! ':''}${nm} ugiba pri karti ${name(top)}.`;
   if(missed&&!b.done)$('busSay').textContent+=` Ta vožnja: zgrešeno ${missed}×.`;
   $('guess').hidden=!mine||b.wrong||b.same||b.done;$('again').hidden=!mine||!b.wrong;
   $('give').hidden=$('keep').hidden=!(mine&&b.same);
