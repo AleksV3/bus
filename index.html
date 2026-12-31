@@ -109,17 +109,20 @@ button:disabled{opacity:.45}
 .who .me{box-shadow:0 0 0 2px #fff}
 #say{min-height:50px;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
 #say .me{font-weight:700;color:var(--sun)}
-#pyr .slot{position:relative;width:min(60px,calc(100%/var(--n) - 5px),max(34px,calc(((100dvh - 430px)/var(--n) - 5px)*.714)))}
+#pyr .slot{position:relative;width:min(60px,calc(100%/var(--n) - 5px),max(34px,calc(((100dvh - 430px)/var(--r) - 5px)*.714)))}
 #pyr .slot .card{width:100%}
 #pyr .slot .card+.card{position:absolute;inset:0;z-index:1;box-shadow:-1px -1px 0 #0005,0 2px 0 #0004}
+#pyr .start{background:#ffe9a8}
 #who i{font-style:normal;font-weight:700;color:var(--sun)}#who .hit i{color:var(--red)}
 #call{display:grid;gap:8px;position:sticky;bottom:0;padding:8px 0;background:var(--red);z-index:1}
 #call p{font-weight:700;font-size:18px;overflow-wrap:anywhere}
 #call div{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#call div button{min-height:60px;padding:6px}
 #drink{background:#fff;color:var(--dark);border-radius:12px;padding:10px 14px;font:800 26px/1.1 "Barlow Condensed",Impact,sans-serif;overflow-wrap:anywhere}
 #deal{position:fixed;z-index:2;left:0;right:0;bottom:0;margin:auto;max-width:560px;background:#fff;color:var(--dark);border-radius:18px 18px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom));box-shadow:0 -6px 24px #0006;display:grid;gap:12px;max-height:70dvh;overflow:auto}
-#deal div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#deal #dealTo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #deal button{overflow-wrap:anywhere}
+#deal #mine{margin:-16px -16px 0;border-radius:18px 18px 0 0}
+#hand .can{outline:3px solid var(--sun)}
 #fix{align-self:flex-start;min-height:44px;font-size:16px}
 #mine{display:flex;gap:10px;align-items:center;background:var(--deep);margin:auto -16px 0;padding:12px 16px}
 #hand{flex:1;display:flex;gap:5px}
@@ -166,6 +169,7 @@ button:disabled{opacity:.45}
     <div id="give"></div>
     <button id="keep" class="alt"></button>
     <button id="again">Nazaj na prvi stolpec</button>
+    <p id="queue"></p>
     <div id="score"><p>Zgrešeno na busu, vse runde skupaj</p><div class="who" id="missWho"></div></div>
     <button id="nextRider">Naslednji na bus</button>
     <button id="skip" class="alt">Preskoči tega igralca</button>
@@ -180,7 +184,7 @@ button:disabled{opacity:.45}
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=9;
+const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=10;
 const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
 const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -203,11 +207,11 @@ const sizeOf=()=>H.opt[0]*(H.opt[0]+1)/2;
 const online=(u,ms=12000)=>u===uid||Date.now()-(seen.get(u)||0)<ms;
 function calc(){
   const pyr=H.deck.slice(0,sizeOf()), per=H.opt[1], now=H.flips-1;
-  const hands=H.players.map((_,p)=>H.deck.slice(pyr.length+p*per,pyr.length+(p+1)*per).map((c,h)=>({c,at:(H.laid.find(x=>x.p===p&&x.h===h)||{at:-1}).at})));
+  const hands=H.players.map((_,p)=>H.deck.slice(pyr.length+1+p*per,pyr.length+1+(p+1)*per).map((c,h)=>({c,at:(H.laid.find(x=>x.p===p&&x.h===h)||{at:-1}).at})));
   const left=hands.map(h=>h.filter(x=>x.at<0).length), max=Math.max(0,...left);
-  const can=hands.map(h=>h.flatMap((x,k)=>x.at<0&&rank(x.c)===rank(pyr[now])?[k]:[]));          // kdo ima isto številko
+  const can=hands.map(h=>now<0?[]:h.flatMap((x,k)=>x.at<0&&rank(x.c)===rank(pyr[now])?[k]:[]));          // kdo ima isto številko
   const pend=can.flatMap((c,p)=>c.length&&!H.pass.includes(p)?[p]:[]);                          // kdo še ni izbral
-  const quota=hands.map(h=>rowOf(now,H.opt[0])*h.filter(x=>x.at===now).length);
+  const quota=hands.map(h=>now<0?0:rowOf(now,H.opt[0])*h.filter(x=>x.at===now).length);
   const owe=H.waive===now?[]:quota.flatMap((q,p)=>q>H.gives.filter(x=>x.at===now&&x.from===p).reduce((a,x)=>a+x.n,0)?[p]:[]);
   const end=H.flips===pyr.length&&!pend.length&&H.gift===null;
   const riders=end?hands.flatMap((_,p)=>H.marked.includes(p)||max&&left[p]===max?[p]:[]):[];
@@ -219,8 +223,8 @@ function view(u){
   const v={ver:VER,phase:H.phase,code,opt:H.opt,round:H.round,me:i,host:u===uid,names:H.players.map(p=>({n:p.n,on:online(p.u)})),wait:H.wait.map(p=>p.n)};
   if(H.phase==='lobby')return v;
   const t=calc(), now=H.flips-1;
-  Object.assign(v,{flips:H.flips,size:t.pyr.length,pyr:t.pyr.slice(0,H.flips),left:t.left,max:t.max,end:t.end,riders:t.riders,turn:H.turn,call:H.call,gift:H.gift,marked:H.marked,piled:H.laid.map(x=>({at:x.at,c:t.hands[x.p][x.h].c})),can:i<0||H.pass.includes(i)?[]:t.can[i],kept:i>=0&&H.pass.includes(i)?t.can[i]:[],waiting:t.pend.length>0,owe:t.owe,gives:(H.gives||[]).filter(x=>x.at===now),hand:i<0?[]:t.hands[i],laid:t.hands.map(h=>h.filter(x=>now>=0&&x.at===now).map(x=>x.c))});
-  if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,more:H.queue.length};v.miss=H.players.map(p=>(H.miss||{})[p.u]||0)}
+  Object.assign(v,{flips:H.flips,size:t.pyr.length,pyr:t.pyr.slice(0,H.flips),start:H.deck[t.pyr.length],left:t.left,max:t.max,end:t.end,riders:t.riders,turn:H.turn,call:H.call,gift:H.gift,marked:H.marked,piled:H.laid.map(x=>({at:x.at,c:t.hands[x.p][x.h].c})),can:i<0||H.pass.includes(i)?[]:t.can[i],kept:i>=0&&H.pass.includes(i)?t.can[i]:[],waiting:t.pend.length>0,owe:t.owe,gives:(H.gives||[]).filter(x=>x.at===now),hand:i<0?[]:t.hands[i],laid:t.hands.map(h=>h.filter(x=>now>=0&&x.at===now).map(x=>x.c))});
+  if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,more:H.queue.length,next:H.queue.map(q=>q.p)};v.miss=H.players.map(p=>(H.miss||{})[p.u]||0)}
   return v;
 }
 function push(){
@@ -235,8 +239,8 @@ const topOf=p=>p[p.length-1].c;
 function deal(){
   H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000)).slice(0,MAX);H.wait=[];
   if(H.players.length<2){H.phase='lobby';return}
-  H.deck=shuffled(52*Math.ceil((sizeOf()+H.players.length*H.opt[1])/52));
-  Object.assign(H,{flips:1,gives:[],laid:[],pass:[],marked:[],gift:null,call:null,waive:-1,turn:H.round%H.players.length});H.bus=null;H.queue=[];H.round++;H.phase='pyr';
+  H.deck=shuffled(52*Math.ceil((sizeOf()+1+H.players.length*H.opt[1])/52));
+  Object.assign(H,{v:VER,flips:0,gives:[],laid:[],pass:[],marked:[],gift:null,call:null,waive:-2,turn:H.round%H.players.length});H.bus=null;H.queue=[];H.round++;H.phase='pyr';
 }
 function act(u,m){
   if(!H||!m||typeof m!=='object')return;
@@ -246,29 +250,29 @@ function act(u,m){
     if(m.a==='start'&&(H.phase==='lobby'||roundOver()))deal();
     if(m.a==='lobby'&&roundOver()){H.phase='lobby';H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000));H.wait=[]}
     if(m.a==='force'&&H.phase==='pyr'){const t=calc();if(t.blocked){H.pass=H.players.map((_,p)=>p);H.gift=null;H.waive=H.flips-1}else if(H.flips<sizeOf())nextTurn()}
-    if(m.a==='bus'&&H.phase==='pyr'){const r=calc().riders;if(r.length){H.queue=r.slice(1);H.bus=newBus(r[0]);H.phase='bus'}}
+    if(m.a==='bus'&&H.phase==='pyr'){const r=calc().riders;if(r.length){H.queue=r.slice(1).map(p=>({p}));H.bus=newBus(r[0]);H.phase='bus'}}
     if(m.a==='skip'&&H.phase==='bus'&&!b.done){b.done=true;b.wrong=b.same=false;b.skipped=true}
   }
   if(H.phase==='pyr'&&i>=0&&m.at===H.flips-1){
     const t=calc(), now=m.at;
-    if(m.a==='lay'&&t.can[i].includes(m.h)){H.laid.push({p:i,h:m.h,at:now});if(H.waive===now)H.waive=-1}
+    if(m.a==='lay'&&t.can[i].includes(m.h)){H.laid.push({p:i,h:m.h,at:now});if(H.waive===now)H.waive=-2}
     if(m.a==='pass'&&!H.pass.includes(i))H.pass.push(i);
     if(m.a==='gift'&&H.gift===i){if(H.players[m.p]&&m.p!==i&&!H.marked.includes(m.p))H.marked.push(m.p);H.call.to=H.players[m.p]&&m.p!==i?m.p:-1;H.gift=null}
     if(m.a==='call'&&H.turn===i&&!t.blocked&&H.flips<sizeOf()&&[1,0,-1].includes(m.g)){
-      const d=Math.sign(height(t.pyr[now+1])-height(t.pyr[now])), hit=d===m.g;
+      const d=Math.sign(height(t.pyr[now+1])-height(now<0?H.deck[t.pyr.length]:t.pyr[now])), hit=d===m.g;
       H.flips++;H.pass=[];H.call={who:i,g:m.g,ok:hit,n:hit?0:rowOf(now+1,H.opt[0])};
       if(hit&&!d)H.gift=i;nextTurn();
     }
   }
-  if(H.phase==='pyr'&&i>=0&&m.at===H.flips-1&&(m.a==='sip'||m.a==='fix')){
+  if(H.phase==='pyr'&&i>=0&&m.at===H.flips-1&&m.at>=0&&(m.a==='sip'||m.a==='fix')){
     H.gives=H.gives||[];
-    if(m.a==='fix'){H.gives=H.gives.filter(x=>x.at!==m.at||x.from!==i);H.waive=-1}
+    if(m.a==='fix'){H.gives=H.gives.filter(x=>x.at!==m.at||x.from!==i);H.waive=-2}
     else{
       const quota=rowOf(m.at,H.opt[0])*calc().hands[i].filter(x=>x.at===m.at).length, mine=H.gives.filter(x=>x.at===m.at&&x.from===i);
       if(H.players[m.p]&&m.p!==i&&mine.reduce((a,x)=>a+x.n,0)<quota){const e=mine.find(x=>x.to===m.p);if(e)e.n++;else H.gives.push({at:m.at,from:i,to:m.p,n:1})}
     }
   }
-  if((host||ride)&&m.a==='nextRider'&&b&&b.done&&H.queue.length)H.bus=newBus(H.queue.shift());
+  if((host||ride)&&m.a==='nextRider'&&b&&b.done&&H.queue.length){const q=H.queue.shift();H.bus=Object.assign(newBus(q.p),{from:q.from})}
   if(ride&&!b.done){
     if(m.a==='guess'&&!b.wrong&&!b.same&&[1,0,-1].includes(m.g)&&m.at===b.at){
       if(!b.deck.length){const tops=b.piles.map(topOf);b.deck=shuffled(52).filter(c=>!tops.includes(c))}
@@ -278,7 +282,7 @@ function act(u,m){
     }
     if(m.a==='again'&&b.wrong)Object.assign(b,{at:0,wrong:false,g:null,last:null,tries:b.tries+1});
     if(m.a==='keep'&&b.same){b.same=false;if(b.at===5)b.done=true}
-    if(m.a==='give'&&b.same&&H.players[m.p]&&m.p!==i){H.queue=H.queue.filter(x=>x!==m.p);H.bus=Object.assign(newBus(m.p),{piles:b.piles,deck:b.deck,from:i})}
+    if(m.a==='give'&&b.same&&H.players[m.p]&&m.p!==i){H.queue.push({p:m.p,from:i});b.same=false;if(b.at===5)b.done=true}
   }
   push();
 }
@@ -293,7 +297,7 @@ function hello(m){
 }
 function host(saved){
   stop();role='host';
-  if(saved){code=saved.code;H=saved.H;if(H.phase!=='lobby'&&!H.laid){H.phase='lobby';H.bus=null}}else{
+  if(saved){code=saved.code;H=saved.H;if(H.phase!=='lobby'&&H.v!==VER){H.phase='lobby';H.bus=null}}else{
     code=Array.from({length:4},()=>'ABCDEFGHJKLMNPRSTUVZ'[Math.floor(Math.random()*20)]).join('');
     H={phase:'lobby',opt:[5,4],round:0,players:[{u:uid,n:me}],wait:[]};
   }
@@ -385,8 +389,8 @@ function draw(){
   $('hostWait').textContent=(V.wait.length?`Naslednjo rundo se pridružijo: ${V.wait.join(', ')}. `:'')+(V.host?'':over?'Čakamo, da gostitelj začne novo rundo.':bus?'':'');
   if(bus)return drawBus(b);
   const n=V.opt[0], rows=[];let k=0;
-  for(let r=1;r<=n;r++){let h='';for(let j=0;j<=n-r;j++,k++)h+='<div class="slot">'+(k<V.flips?face(V.pyr[k],k===V.flips-1?'now':'')+V.piled.filter(x=>x.at===k).map((x,q)=>`<div class="card ${suit(x.c)%2?'r':''}" style="transform:translate(${(q+1)*5}px,${(q+1)*7}px)" aria-label="dano dol ${name(x.c)}"><span>${R[rank(x.c)]}</span><i>${S[suit(x.c)]}</i></div>`).join(''):back)+'</div>';rows.unshift(`<div><small>${r}×</small>${h}</div>`)}
-  $('pyr').style.setProperty('--n',n);put('pyr',rows.join(''));
+  for(let r=1;r<=n;r++){let h=`<div class="slot">${r===1?face(V.start,V.flips?'start':'start now'):''}</div>`;for(let j=0;j<=n-r;j++,k++)h+='<div class="slot">'+(k<V.flips?face(V.pyr[k],k===V.flips-1?'now':'')+V.piled.filter(x=>x.at===k).map((x,q)=>`<div class="card ${suit(x.c)%2?'r':''}" style="transform:translate(${(q+1)*5}px,${(q+1)*7}px)" aria-label="dano dol ${name(x.c)}"><span>${R[rank(x.c)]}</span><i>${S[suit(x.c)]}</i></div>`).join(''):back)+'</div>';rows.unshift(`<div><small>${r}×</small>${h}</div>`)}
+  $('pyr').style.setProperty('--n',n+1);$('pyr').style.setProperty('--r',n);put('pyr',rows.join(''));
   const now=V.flips-1, r=now>=0?rowOf(now,n):0;
   put('who',V.names.map((p,i)=>`<div class="${V.laid[i].length?'hit':''} ${i===V.me?'me':''} ${p.on?'':'offl'}">${i===V.me?'Ti':esc(p.n)}<b>${+V.left[i]}</b>${V.marked.includes(i)?'<i>bus</i>':''}</div>`).join(''));
   const quota=V.laid.map(c=>r*c.length), gave=V.laid.map((_,i)=>V.gives.filter(x=>x.from===i)), rest=quota.map((q,i)=>q-gave[i].reduce((a,x)=>a+x.n,0));
@@ -400,20 +404,22 @@ function draw(){
   if(me>=0&&V.gift===me){head='Ista! Komu daš bus?';txt='Ta oseba gre na koncu sigurno na bus.';btn=others((p,i)=>`<button data-m="gift" data-p="${i}">${esc(p.n)}</button>`)+'<button class="alt" data-m="gift" data-p="-1">Nikomur</button>'}
   else if(V.can.length){head='Daš karto dol?';txt=`Odprta je ${name(V.pyr[now])}. Za vsako karto razdeliš ${sips(r)}.`;btn=V.can.map(h=>`<button data-m="lay" data-h="${h}">Daj dol ${name(V.hand[h].c)}</button>`).join('')+'<button class="alt" data-m="pass">Obdrži</button>'}
   else if(owes){head=`Razdeli ${sips(rest[me])}`;txt='Tapni, kdo pije. En tap je en požirek.';btn=others((p,i)=>{const x=gave[me].find(x=>x.to===i);return`<button data-m="sip" data-p="${i}">${esc(p.n)}${x?` (${+x.n})`:''}</button>`})}
+  const box=$('mine'), want=head?$('deal'):$('v0');
+  if(box.parentNode!==want)head?want.prepend(box):want.insertBefore(box,$('call'));
   $('deal').hidden=!head;$('dealHead').textContent=head;$('dealTxt').textContent=txt;put('dealTo',btn);
   // kdo je na vrsti
   const blocked=V.waiting||busy.length||V.gift!==null, mineTurn=V.turn===me&&!blocked, last=V.flips===V.size, whoT=V.names[V.turn].n;
   $('call').hidden=V.end;$('callBtns').hidden=!mineTurn||last;
-  $('callTxt').textContent=V.gift!==null?`${V.names[V.gift].n} izbira, komu da bus.`:V.waiting?'Čakamo, ali bo kdo dal karto dol.':busy.length?`Požirke še deli: ${busy.map(i=>V.names[i].n).join(', ')}.`:mineTurn?`Ti si na vrsti! Bo naslednja karta višja, ista ali nižja od ${name(V.pyr[now])}?`:`Na vrsti: ${whoT}. Ugiba naslednjo karto.`;
+  $('callTxt').textContent=V.gift!==null?`${V.names[V.gift].n} izbira, komu da bus.`:V.waiting?'Čakamo, ali bo kdo dal karto dol.':busy.length?`Požirke še deli: ${busy.map(i=>V.names[i].n).join(', ')}.`:mineTurn?`Ti si na vrsti! Bo naslednja karta višja, ista ali nižja od ${name(now<0?V.start:V.pyr[now])}?`:`Na vrsti: ${whoT}. Ugiba naslednjo karto.`;
   $('force').hidden=!V.host||mineTurn;$('force').textContent=blocked?'Ne čakaj več':`Preskoči: ${whoT}`;
   put('keptBox',V.kept.map(h=>`<button class="alt" data-m="lay" data-h="${h}">Vseeno daj dol ${name(V.hand[h].c)}</button>`).join(''));
   $('fix').hidden=V.me<0||!gave[V.me].length;
-  let say=c?`<div class="${c.who===me?'me':''}">${c.who===me?'Ti':esc(V.names[c.who].n)}: ${G[c.g]}. ${c.ok?'Pravilno, brez pitja!':`Narobe, ${c.who===me?'piješ':'pije'} ${sips(c.n)}.`}${c.to>=0?` Bus na koncu dobi: ${esc(nm(c.to))}.`:''}</div>`:'<div>Prva karta je odprta. As je najnižji.</div>';
+  let say=c?`<div class="${c.who===me?'me':''}">${c.who===me?'Ti':esc(V.names[c.who].n)}: ${G[c.g]}. ${c.ok?'Pravilno, brez pitja!':`Narobe, ${c.who===me?'piješ':'pije'} ${sips(c.n)}.`}${c.to>=0?` Bus na koncu dobi: ${esc(nm(c.to))}.`:''}</div>`:`<div>Začetna karta je ${name(V.start)}. As je najnižji.</div>`;
   say+=lines;
   if(V.end)say+=!V.riders.length?'<div class="me">Vsi ste brez kart. Nihče ne gre na bus!</div>':V.riders.includes(me)?`<div class="me">${V.marked.includes(me)?'Bus so ti podarili':`Največ kart imaš ti (${+V.max})`}. Greš na bus!</div>`:`<div>Na bus gre: ${V.riders.map(i=>esc(V.names[i].n)).join(', ')}.</div>`;
   put('say',say);
   $('mine').hidden=V.me<0;
-  put('hand',V.hand.map(x=>x.at>=0?face(x.c,'off'):shown?face(x.c):back).join(''));
+  put('hand',V.hand.map((x,h)=>x.at>=0?face(x.c,'off'):shown?face(x.c,V.can.includes(h)?'can':''):back).join(''));
   $('show').textContent=shown?'Skrij':'Pokaži';
   $('toBus').hidden=!(V.host&&V.end&&V.riders.length);
 }
@@ -425,9 +431,10 @@ function drawBus(b){
   $('busHead').textContent=b.done?'Konec vožnje!':b.same?(mine?'Ista! Lahko podaš bus':`${nm}: ista!`):`${mine?'Tvoj bus':'Na busu: '+nm}, stolpec ${b.at+1} od 5`;
   const missed=b.tries-1+(b.wrong?1:0), all=V.miss||[];
   put('missWho',V.names.map((p,i)=>`<div class="${i===b.who?'hit':''} ${i===V.me?'me':''}">${i===V.me?'Ti':esc(p.n)}<b>${+all[i]||0}</b></div>`).join(''));
+  $('queue').textContent=b.next.length?`Naslednji na busu: ${b.next.map(i=>V.names[i].n).join(', ')}`:'';
   const last=b.g===null?'':`Ugibanje: ${G[b.g]}. `;
   $('busSay').textContent=b.done?(b.skipped?`${nm}: vožnja je preskočena.`:`${mine?'Ti':nm}: zgrešeno ${missed}×, skupaj ${sips(b.sips)}.`)
-    :b.same?(mine?`${name(lastC)} je ista številka. Komu daš bus?`:`${last}Pravilno! ${nm} izbira, kdo dobi bus.`)
+    :b.same?(mine?`${name(lastC)} je ista številka. Komu daš bus? Na vrsto pride, ko ti končaš svojega.`:`${last}Pravilno! ${nm} izbira, kdo dobi bus.`)
     :b.wrong?`${last}${name(lastC)}, narobe! ${mine?'Spij':nm+' spije'} ${sips(b.at+1)} in ${mine?'začni':'začne'} znova.`
     :mine?(b.from!==undefined&&b.tries===1&&!b.at?`Bus ti pošilja ${V.names[b.from].n}! `:'')+`Bo naslednja karta višja, ista ali nižja od ${name(top)} (zadnja karta v ${b.at+1}. stolpcu)? As je najnižji.`
     :`${b.at?last+'Pravilno! ':''}${nm} ugiba pri karti ${name(top)}.`;
