@@ -152,11 +152,11 @@ button:disabled{opacity:.45}
 </section>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), PRE='bus-igra-si-', MAX=12;
+const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12;
 const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
 const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -164,19 +164,19 @@ const form=(n,a)=>{const m=n%100;return n+' '+a[m===1?0:m===2?1:m===3||m===4?2:3
 const sips=n=>form(n,['požirek','požirka','požirke','požirkov']);
 const cards=n=>form(n,['karta','karti','karte','kart']);
 const store={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
-const uid=store.get('bus-uid')||Math.random().toString(36).slice(2)+Date.now().toString(36);store.set('bus-uid',uid);
+const uid=location.search==='?test'?'test'+Math.random().toString(36).slice(2):store.get('bus-uid')||Math.random().toString(36).slice(2)+Date.now().toString(36);if(!location.search)store.set('bus-uid',uid);
 function shuffled(n){const d=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}return d}
 const rank=c=>c%13, suit=c=>Math.floor(c%52/13), name=c=>R[rank(c)]+S[suit(c)];
 const face=(c,x='')=>`<div class="card ${suit(c)%2?'r':''} ${x}" aria-label="${name(c)}"><span>${R[rank(c)]}</span><i>${S[suit(c)]}</i></div>`;
 const back='<div class="card b"></div>';
 const rowOf=(i,rows)=>{let r=0,s=0;while(i>=s+rows-r){s+=rows-r;r++}return r+1};
 
-let peer=null, role=null, code='', me='', V=null, shown=false, gen=0, lastSeen=0, up=null;
+let nets=[], role=null, code='', me='', V=null, shown=false, gen=0, lastSeen=0, lastQ=0, seq=0;
 
 /* ---------- Gostitelj: edini hrani celotno igro in vsakemu pošlje samo njegov pogled ---------- */
-let H=null; const conns=new Map();
+let H=null; const seen=new Map(), acts=new Set();
 const sizeOf=()=>H.opt[0]*(H.opt[0]+1)/2;
-const online=u=>u===uid||[...conns.values()].some(x=>x.u===u&&Date.now()-x.t<12000);
+const online=(u,ms=12000)=>u===uid||Date.now()-(seen.get(u)||0)<ms;
 function calc(){
   const pyr=H.deck.slice(0,sizeOf()), per=H.opt[1];
   const hands=H.players.map((_,p)=>H.deck.slice(pyr.length+p*per,pyr.length+(p+1)*per).map(c=>({c,at:pyr.findIndex((x,i)=>i<H.flips&&rank(x)===rank(c))})));
@@ -194,12 +194,13 @@ function view(u){
 }
 function push(){
   if(!H)return;store.set('bus-host',{code,H});
-  for(const[c,x]of conns)if(x.u&&c.open)c.send({v:view(x.u)});
+  seq=Math.max(seq+1,Date.now());
+  for(const p of[...H.players,...H.wait])if(p.u!==uid)pub('p/'+p.u,{q:seq,v:view(p.u)});
   V=view(uid);draw();
 }
 const newBus=(who,tries=1,s=0)=>({who,deck:shuffled(52),at:0,wrong:false,same:false,done:false,tries,sips:s,g:null});
 function deal(){
-  H.players=[...H.players.filter(p=>online(p.u)),...H.wait.filter(p=>online(p.u))].slice(0,MAX);H.wait=[];
+  H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000)).slice(0,MAX);H.wait=[];
   if(H.players.length<2){H.phase='lobby';return}
   H.deck=shuffled(52*Math.ceil((sizeOf()+H.players.length*H.opt[1])/52));
   H.flips=0;H.bus=null;H.queue=[];H.round++;H.phase='pyr';
@@ -210,7 +211,7 @@ function act(u,m){
   if(host){
     if(m.a==='opt'&&H.phase==='lobby'&&OPT[m.o])H.opt[m.o]=Math.min(OPT[m.o][2],Math.max(OPT[m.o][1],H.opt[m.o]+m.d));
     if(m.a==='start'&&(H.phase==='lobby'||roundOver()))deal();
-    if(m.a==='lobby'&&roundOver()){H.phase='lobby';H.players=[...H.players,...H.wait].filter(p=>online(p.u));H.wait=[]}
+    if(m.a==='lobby'&&roundOver()){H.phase='lobby';H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000));H.wait=[]}
     if(m.a==='flip'&&H.phase==='pyr'&&H.flips<sizeOf())H.flips++;
     if(m.a==='unflip'&&H.phase==='pyr'&&H.flips)H.flips--;
     if(m.a==='bus'&&H.phase==='pyr'){const r=calc().riders;if(r.length){H.queue=r.slice(1);H.bus=newBus(r[0]);H.phase='bus'}}
@@ -229,65 +230,79 @@ function act(u,m){
   push();
 }
 function roundOver(){if(H.phase==='bus')return H.bus.done&&!H.queue.length;if(H.phase!=='pyr')return false;const t=calc();return t.end&&!t.max}
-function hello(c,m){
-  if(typeof m.u!=='string'||m.u===uid)return;
-  const n=String(m.n||'Gost').trim().slice(0,12)||'Gost', old=[...H.players,...H.wait].find(p=>p.u===m.u);
-  if(old)old.n=n;
-  else if(H.players.length+H.wait.length>=MAX){c.send({full:true});return}
+function hello(m){
+  const n=String(m.n||'Gost').trim().slice(0,12)||'Gost', old=[...H.players,...H.wait].find(p=>p.u===m.u), was=online(m.u);
+  seen.set(m.u,Date.now());
+  if(old){if(old.n===n&&was&&!m.first)return;old.n=n}
+  else if(H.players.length+H.wait.length>=MAX){pub('p/'+m.u,{full:true});return}
   else(H.phase==='lobby'?H.players:H.wait).push({u:m.u,n});
-  conns.set(c,{u:m.u,t:Date.now()});push();
+  push();
 }
 function host(saved){
-  stop();role='host';const my=++gen;
+  stop();role='host';
   if(saved){code=saved.code;H=saved.H}else{
     code=Array.from({length:4},()=>'ABCDEFGHJKLMNPRSTUVZ'[Math.floor(Math.random()*20)]).join('');
     H={phase:'lobby',opt:[5,4],round:0,players:[{u:uid,n:me}],wait:[]};
   }
   net('Odpiram sobo …');
-  peer=new Peer(PRE+code,window.PEER_OPTS);
-  peer.on('open',()=>{if(my!==gen)return;net('');awake();push()});
-  peer.on('disconnected',()=>{if(my===gen&&!peer.destroyed)setTimeout(()=>{if(my===gen&&peer.disconnected&&!peer.destroyed)peer.reconnect()},1500)});
-  peer.on('error',e=>{if(my!==gen)return;
-    if(e.type==='unavailable-id'){net('Znova odpiram sobo …');setTimeout(()=>{if(my===gen)host(saved)},saved?3000:100)}
-    else if(['network','server-error','socket-error','browser-incompatible'].includes(e.type))net('Ni povezave s strežnikom. Preveri internet.')});
-  peer.on('connection',c=>{
-    conns.set(c,{u:null,t:Date.now()});
-    c.on('data',m=>{const x=conns.get(c);if(my!==gen||!x||!m)return;x.t=Date.now();if(m.a==='join')hello(c,m);else if(m.a!=='ping'&&x.u)act(x.u,m)});
-    const off=()=>{if(conns.delete(c)&&my===gen)push()};c.on('close',off);c.on('error',off);
+  dial('h',m=>{
+    if(typeof m.u!=='string'||!/^\w{5,40}$/.test(m.u)||m.u===uid)return;
+    if(m.a==='join'){hello(m);return}
+    if(m.a==='bye'){seen.delete(m.u);if(H.phase==='lobby')H.players=H.players.filter(p=>p.u!==m.u);H.wait=H.wait.filter(p=>p.u!==m.u);push();return}
+    if(acts.has(m.id))return;acts.add(m.id);if(acts.size>500)acts.delete(acts.values().next().value);
+    seen.set(m.u,Date.now());act(m.u,m);
+  },push);
+}
+
+/* ---------- Povezava: vsak telefon je hkrati na dveh posrednikih, dovolj je, da dela eden ---------- */
+const BROKERS=window.BUS_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const linked=()=>nets.some(c=>c.connected);
+function pub(t,m){const d=JSON.stringify(m);for(const c of nets)if(c.connected)c.publish(TOP+code+'/'+t,d)}
+function dial(t,fn,ready){
+  const my=gen;
+  nets=BROKERS.map(url=>{
+    const c=mqtt.connect(url,{clientId:'bus'+Math.random().toString(36).slice(2,14),clean:true,keepalive:20,reconnectPeriod:2000,connectTimeout:8000});
+    c.on('connect',()=>{if(my===gen)c.subscribe(TOP+code+'/'+t,()=>{if(my===gen){if(role==='host'){net('');awake()}ready()}})});
+    c.on('close',()=>{if(my===gen&&!linked())net('Ni povezave. Povezujem znova …')});
+    c.on('error',()=>{});
+    c.on('message',(_,d)=>{if(my!==gen)return;let m;try{m=JSON.parse(d.toString())}catch(e){return}if(m&&typeof m==='object')fn(m)});
+    return c;
   });
 }
 
 /* ---------- Igralec ---------- */
+let since=0;
 function join(){
-  stop();role='guest';const my=++gen;let done=false;
-  net(V?'Povezava je prekinjena. Povezujem znova …':'Povezujem …');lastSeen=Date.now();
-  const retry=(ms=2000)=>{if(done||my!==gen)return;done=true;setTimeout(()=>{if(my===gen)join()},ms)};
-  peer=new Peer(window.PEER_OPTS);
-  peer.on('open',()=>{if(my!==gen)return;
-    up=peer.connect(PRE+code,{reliable:true});
-    up.on('open',()=>up.send({a:'join',u:uid,n:me}));
-    up.on('data',m=>{if(my!==gen)return;lastSeen=Date.now();
-      if(m.full){leave();err('Soba je polna.');return}
-      if(m.v){net('');if(!V)awake();V=m.v;store.set('bus-room',{code});draw()}});
-    up.on('close',()=>retry(500));up.on('error',()=>retry());
-  });
-  peer.on('error',e=>{if(my!==gen)return;
-    if(e.type==='peer-unavailable'&&!V){leave();err('Te sobe ni. Preveri kodo in ali ima gostitelj igro odprto.')}else retry()});
+  stop();role='guest';lastQ=0;since=lastSeen=Date.now();net('Povezujem …');
+  dial('p/'+uid,m=>{
+    if(m.full){leave();err('Soba je polna.');return}
+    if(!m.v||!(m.q>lastQ))return;
+    lastQ=m.q;lastSeen=Date.now();net('');if(!V)awake();V=m.v;store.set('bus-room',{code});draw();
+  },()=>knock(true));
 }
-const send=m=>{if(role==='host')act(uid,m);else if(up&&up.open)up.send(m)};
+const knock=first=>pub('h',{a:'join',u:uid,n:me,first});
+const send=m=>{if(role==='host')act(uid,m);else pub('h',{...m,u:uid,id:Math.random().toString(36).slice(2)})};
 setInterval(()=>{
-  if(role==='host'&&peer?.open)push();
-  if(role==='guest'){if(up?.open)up.send({a:'ping'});if(Date.now()-lastSeen>12000)join()}
+  if(role==='host'&&linked())push();
+  if(role!=='guest')return;
+  const quiet=Date.now()-lastSeen>9000;
+  if(linked())knock(quiet||!V);
+  if(!V&&Date.now()-since>15000){const l=linked();leave();err(l?'Ta soba se ne oglasi. Preveri kodo in ali ima gostitelj igro odprto na zaslonu.':'Ni povezave s strežnikom. Preveri internet ali poskusi z mobilnimi podatki.')}
+  else if(V&&quiet)net(linked()?'Gostitelj se ne oglasi. Naj odpre igro na svojem telefonu.':'Ni povezave. Povezujem znova …');
 },3000);
-function stop(){gen++;try{peer?.destroy()}catch(e){}peer=up=null;conns.clear()}
-function leave(){stop();if(role==='host')store.del('bus-host');store.del('bus-room');role=null;V=H=null;shown=false;net('');draw()}
+function stop(){gen++;for(const c of nets)try{c.end(true)}catch(e){}nets=[];seen.clear()}
+function leave(){
+  if(role==='guest')pub('h',{a:'bye',u:uid});
+  const old=nets;nets=[];setTimeout(()=>old.forEach(c=>c.end(true)),500);stop();
+  if(role==='host')store.del('bus-host');store.del('bus-room');role=null;V=H=null;shown=false;net('');draw();
+}
 function net(t){$('net').textContent=t;$('net').hidden=!t}
 function err(t){$('err').textContent=t}
 let lock=null;async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(shown){shown=false;draw()}return}
-  if(role)awake();if(role==='guest'&&!(up&&up.open))join();
-  if(role==='host'&&peer?.disconnected&&!peer.destroyed)peer.reconnect();
+  if(!role)return;awake();for(const c of nets)if(!c.connected)c.reconnect();
+  if(linked())role==='host'?push():knock(true);
 });
 
 /* ---------- Prikaz ---------- */
@@ -302,7 +317,7 @@ function draw(){
     if(html.q!==V.code){html.q=V.code;try{const q=qrcode(0,'M');q.addData(link());q.make();$('qr').innerHTML=q.createSvgTag({scalable:true,margin:0})}catch(e){$('qr').hidden=true}}
     $('pplHead').textContent=`V sobi: ${V.names.length}`;
     put('people',V.names.map((p,i)=>`<span class="${p.on?'':'offl'}">${esc(p.n)}${i===V.me?' (ti)':''}</span>`).join(''));
-    put('opts',OPT.map(([l],i)=>`<div class="row"><span class="grow">${l}</span>${V.host?`<button class="step alt" data-o="${i}" data-d="-1" aria-label="${l}: manj">−</button>`:''}<span class="num">${V.opt[i]}</span>${V.host?`<button class="step alt" data-o="${i}" data-d="1" aria-label="${l}: več">+</button>`:''}</div>`).join(''));
+    put('opts',OPT.map(([l],i)=>`<div class="row"><span class="grow">${l}</span>${V.host?`<button class="step alt" data-o="${i}" data-d="-1" aria-label="${l}: manj">−</button>`:''}<span class="num">${+V.opt[i]}</span>${V.host?`<button class="step alt" data-o="${i}" data-d="1" aria-label="${l}: več">+</button>`:''}</div>`).join(''));
     $('sum').textContent=`V piramidi: ${cards(V.opt[0]*(V.opt[0]+1)/2)}.`;
     $('begin').hidden=!V.host;$('begin').disabled=V.names.length<2;
     $('waitTxt').textContent=V.host?'Ta telefon vodi igro, zato naj ostane odprt in prižgan.':'Čakamo, da gostitelj začne igro.';
@@ -318,10 +333,10 @@ function draw(){
   for(let r=1;r<=n;r++){let h='';for(let j=0;j<=n-r;j++,k++)h+=k<V.flips?face(V.pyr[k],k===V.flips-1?'now':''):back;rows.unshift(`<div><small>${r}×</small>${h}</div>`)}
   $('pyr').style.setProperty('--n',n);put('pyr',rows.join(''));
   const now=V.flips-1, r=now>=0?rowOf(now,n):0;
-  put('who',V.names.map((p,i)=>`<div class="${V.laid[i].length?'hit':''} ${i===V.me?'me':''} ${p.on?'':'offl'}">${i===V.me?'Ti':esc(p.n)}<b>${V.left[i]}</b></div>`).join(''));
+  put('who',V.names.map((p,i)=>`<div class="${V.laid[i].length?'hit':''} ${i===V.me?'me':''} ${p.on?'':'offl'}">${i===V.me?'Ti':esc(p.n)}<b>${+V.left[i]}</b></div>`).join(''));
   const lines=V.laid.map((c,i)=>!c.length?'':i===V.me?`<div class="me">Ti daš dol ${c.map(name).join(' ')} in razdeliš ${sips(r*c.length)}!</div>`:`<div>${esc(V.names[i].n)} da dol ${c.map(name).join(' ')} in razdeli ${sips(r*c.length)}.</div>`).join('');
   let say=now<0?'<div>Poglej svoje karte. Številke zgoraj kažejo, koliko kart ima kdo še v roki.</div>':lines||`<div>${name(V.pyr[now])}. Te številke nima nihče.</div>`;
-  if(V.end)say+=!V.max?'<div class="me">Vsi ste brez kart. Nihče ne gre na bus!</div>':V.riders.includes(V.me)?`<div class="me">Največ kart imaš ti (${V.max}). Greš na bus!</div>`:`<div>Na bus gre: ${V.riders.map(i=>esc(V.names[i].n)).join(', ')}.</div>`;
+  if(V.end)say+=!V.max?'<div class="me">Vsi ste brez kart. Nihče ne gre na bus!</div>':V.riders.includes(V.me)?`<div class="me">Največ kart imaš ti (${+V.max}). Greš na bus!</div>`:`<div>Na bus gre: ${V.riders.map(i=>esc(V.names[i].n)).join(', ')}.</div>`;
   put('say',say);
   $('mine').hidden=V.me<0;
   put('hand',V.hand.map(x=>x.at>=0?face(x.c,'off'):shown?face(x.c):back).join(''));
@@ -347,7 +362,7 @@ function drawBus(b){
 }
 
 function named(){me=$('nameIn').value.trim().slice(0,12);if(!me){err('Najprej vpiši svoje ime.');$('nameIn').focus();return false}store.set('bus-name',me);err('');return true}
-const hasNet=()=>{if(window.Peer&&window.RTCPeerConnection)return true;err('Tukaj se telefoni ne morejo povezati. Odpri igro na njeni spletni povezavi v Safariju ali Chromu.');return false};
+const hasNet=()=>{if(window.mqtt&&window.WebSocket)return true;err('Igra se ni naložila do konca. Preveri internet in osveži stran.');return false};
 $('make').onclick=()=>{if(named()&&hasNet())host()};
 $('join').onclick=()=>{const c=$('codeIn').value.trim().toUpperCase();if(!named()||!hasNet())return;if(!/^[A-Z]{4}$/.test(c)){err('Koda ima 4 črke.');return}code=c;V=null;join()};
 $('codeIn').onkeydown=e=>{if(e.key==='Enter')$('join').click()};
