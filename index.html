@@ -93,7 +93,25 @@ button:disabled{opacity:.45}
 
 <style>
 #game{display:flex;flex-direction:column;flex:1;gap:10px}
-#game header{display:flex;align-items:center;gap:10px}
+#game header{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:3;background:var(--red);margin:-16px -16px 0;padding:10px 16px}
+#game #emoBtn{padding:2px;width:52px;height:48px;min-height:48px;background:#fff}#emoBtn svg{width:44px;height:44px;display:block;margin:auto}
+#emoBox{position:fixed;z-index:4;top:72px;left:0;right:0;margin:auto;width:min(100% - 24px,520px);background:#fff;border-radius:18px;padding:12px;box-shadow:0 10px 30px #0008}
+#emoPics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#emoPics button{background:#f6dfe2;padding:4px;height:auto}#emoPics svg{width:100%;display:block}
+#emoTxt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+#emoTxt button{font-size:16px;padding:6px;min-height:46px}
+#emos{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+.emo{position:absolute;width:124px;text-align:center;color:var(--dark);animation:pop 2.8s both}
+.emo svg{width:104px;display:block;margin:0 auto -6px;overflow:visible}
+.emo b{display:inline-block;max-width:124px;background:#fff;border-radius:9px;padding:3px 9px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 2px 6px #0006}
+.emo p{background:#fff;border-radius:14px;padding:12px 8px;margin-bottom:4px;font:800 24px/1 "Barlow Condensed",sans-serif;box-shadow:0 4px 12px #0006}
+.emo .in{transform-origin:50% 90%;animation:wob .5s 4 .3s ease-in-out}
+.emo .shake{animation:shk .16s 14 .25s linear}.emo .drive{animation:drv 2.4s both}.emo .sleep{animation:slp 1.2s 2 .2s ease-in-out}
+@keyframes pop{0%{transform:scale(0) translateY(40px)}9%{transform:scale(1.2)}14%,88%{transform:scale(1);opacity:1}100%{transform:scale(.6) translateY(-24px);opacity:0}}
+@keyframes wob{25%{transform:rotate(-9deg)}75%{transform:rotate(9deg)}}
+@keyframes shk{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@keyframes drv{0%{transform:translateX(-160px)}30%,60%{transform:none}100%{transform:translateX(240px)}}
+@keyframes slp{50%{transform:rotate(-7deg) translateY(4px)}}
 #info{flex:1;font-size:15px;line-height:1.25}
 #game header button{min-height:44px;font-size:16px}
 .view{flex:1;display:flex;flex-direction:column;gap:12px}
@@ -110,7 +128,7 @@ button:disabled{opacity:.45}
 .who .me{box-shadow:0 0 0 2px #fff}
 #say{min-height:50px;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
 #say .me{font-weight:700;color:var(--sun)}
-#pyr .slot{position:relative;width:min(60px,calc(100%/var(--n) - 5px),max(34px,calc(((100dvh - 448px)/var(--r) - 5px)*.714)))}
+#pyr .slot{position:relative;width:min(60px,calc(100%/var(--n) - 5px),max(34px,calc(((100dvh - 458px)/var(--r) - 5px)*.714)))}
 #pyr .slot .card{width:100%}
 #pyr .slot .card+.card{position:absolute;inset:0;z-index:1;box-shadow:-1px -1px 0 #0005,0 2px 0 #0004}
 #pyr .start{background:#ffe9a8}
@@ -159,7 +177,8 @@ button:disabled{opacity:.45}
 #hostWait{font-size:16px}
 </style>
 <section id="game" hidden>
-  <header><p id="info"></p><button class="alt quit">Zapusti</button></header>
+  <header><p id="info"></p><button id="emoBtn" aria-label="Pošlji emote" aria-expanded="false"></button><button class="alt quit">Zapusti</button></header>
+  <div id="emoBox" hidden><div id="emoPics"></div><div id="emoTxt"></div></div>
   <div class="view" id="v0">
     <div id="pyr"></div>
     <div class="who" id="who"></div>
@@ -191,11 +210,12 @@ button:disabled{opacity:.45}
 </section>
 </div>
 
+<div id="emos" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=13, SAVE=10;
+const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=14, SAVE=10;
 const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
 const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -247,6 +267,34 @@ function push(){
   V=view(uid);draw();
 }
 /* pet odprtih kupčkov; nova karta gre na kupček, pri katerem igralec ugiba */
+/* emoti: lastni liki, igralne karte z obrazi */
+const cardGuy=(suit,col,bg,face,cls='in',extra='')=>`<svg viewBox="0 0 100 100" aria-hidden="true"><g class="${cls}"><ellipse cx="50" cy="96" rx="26" ry="3" fill="#0003"/><path d="M36 86v9M64 86v9" stroke="#2a060c" stroke-width="5" stroke-linecap="round"/><rect x="19" y="8" width="62" height="80" rx="10" fill="${bg}" stroke="#2a060c" stroke-width="3.5"/><text x="29" y="25" font-size="14" text-anchor="middle" fill="${col}">${suit}</text><text x="71" y="82" font-size="14" text-anchor="middle" fill="${col}">${suit}</text>${face}</g>${extra}</svg>`;
+const ln=(d,w=4,c='#2a060c')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const eyes='<circle cx="38" cy="42" r="5" fill="#2a060c"/><circle cx="62" cy="42" r="5" fill="#2a060c"/><circle cx="40" cy="40" r="1.6" fill="#fff"/><circle cx="64" cy="40" r="1.6" fill="#fff"/>';
+const heart=(x,y)=>`<path d="M${x} ${y+8}c-14-9-9-18-3-17q3 1 3 4 0-3 3-4c6-1 11 8-3 17z" fill="#d4122c"/>`;
+const EMO=[
+  ['Smeh',cardGuy('♥','#c4122a','#fff',ln('M31 43q7-9 14 0M55 43q7-9 14 0')+'<path d="M32 52h36q-2 21-18 21t-18-21z" fill="#7d0a1b" stroke="#2a060c" stroke-width="3"/><path d="M40 68q10-9 20 0-10 7-20 0z" fill="#ff7f93"/><path d="M27 46q-9 9-3 13 7 1 3-13zM73 46q9 9 3 13-7 1-3-13z" fill="#4fb4f0"/>','shake')],
+  ['Jok',cardGuy('♠','#1b1b1f','#dcecfb',ln('M30 34l12-4M70 34l-12-4',3.5)+eyes+'<path d="M34 49h8v36h-8zM58 49h8v36h-8z" fill="#4fb4f0"/>'+ln('M42 67q8-11 16 0'))],
+  ['Jeza',cardGuy('♦','#7d0a1b','#ff8a80',ln('M29 31l15 8M71 31l-15 8',5)+eyes+'<rect x="35" y="57" width="30" height="13" rx="4" fill="#fff" stroke="#2a060c" stroke-width="3"/>'+ln('M45 57v13M55 57v13M35 63.500h30',2),'shake')],
+  ['Na zdravje',cardGuy('♣','#1b1b1f','#fff',eyes+ln('M38 57q12 13 24 0')+ln('M80 58q9 0 9-10',5),'in','<g class="in"><rect x="76" y="22" width="20" height="26" rx="3" fill="#ffc02e" stroke="#2a060c" stroke-width="3"/><path d="M74 22q2-9 9-6 7-6 13 1 5 5-1 8H76q-3 0-2-3z" fill="#fff" stroke="#2a060c" stroke-width="2.500"/></g>')],
+  ['Srčki',cardGuy('♥','#c4122a','#ffe3e8',heart(37,42)+heart(63,42)+ln('M36 59q14 16 28 0'))],
+  ['Šok',cardGuy('♦','#c4122a','#fff','<circle cx="37" cy="40" r="10" fill="#fff" stroke="#2a060c" stroke-width="3"/><circle cx="63" cy="40" r="10" fill="#fff" stroke="#2a060c" stroke-width="3"/><circle cx="37" cy="40" r="3" fill="#2a060c"/><circle cx="63" cy="40" r="3" fill="#2a060c"/><ellipse cx="50" cy="66" rx="8" ry="11" fill="#7d0a1b" stroke="#2a060c" stroke-width="3"/>')],
+  ['Dolgčas',cardGuy('♣','#1b1b1f','#e9e3f5',ln('M31 43q7 6 14 0M55 43q7 6 14 0')+'<ellipse cx="50" cy="62" rx="5" ry="6" fill="#7d0a1b"/>','sleep','<g font-family="Barlow Condensed,sans-serif" font-weight="800" fill="#fff" stroke="#2a060c" stroke-width="3" paint-order="stroke"><text x="78" y="30" font-size="20">Z</text><text x="88" y="16" font-size="15">z</text></g>')],
+  ['Bus',`<svg viewBox="0 0 100 100" aria-hidden="true"><g class="drive"><rect x="8" y="24" width="84" height="54" rx="12" fill="#ffd23f" stroke="#2a060c" stroke-width="3.500"/><rect x="16" y="32" width="68" height="24" rx="6" fill="#fff" stroke="#2a060c" stroke-width="3"/><circle cx="37" cy="44" r="5" fill="#2a060c"/><circle cx="63" cy="44" r="5" fill="#2a060c"/>${ln('M36 64q14 11 28 0')}<circle cx="27" cy="80" r="10" fill="#2a060c"/><circle cx="73" cy="80" r="10" fill="#2a060c"/><circle cx="27" cy="80" r="4" fill="#d9d9de"/><circle cx="73" cy="80" r="4" fill="#d9d9de"/></g></svg>`]
+];
+const SAY=['Na zdravje!','Srečno!','Bravo!','Pij, pij!','Ups!','Gremo na bus!'];
+const shownEmo=new Set();
+function showEmo(m){
+  if(!m||shownEmo.has(m.id)||!V||V.phase==='lobby')return;shownEmo.add(m.id);
+  const pic=EMO[m.e], say=SAY[m.e-EMO.length];if(!pic&&!say)return;
+  const d=document.createElement('div');d.className='emo';d.innerHTML=(pic?pic[1]:`<p class="in">${say}</p>`)+`<b>${esc(m.n)}</b>`;
+  if(pic)d.setAttribute('aria-label',pic[0]);
+  // nad imenom igralca, na busu pa v vrsti čez zaslon
+  const tile=V.phase==='pyr'&&m.i>=0&&$('who').children[m.i], q=tile&&tile.getBoundingClientRect(), W=innerWidth;
+  const x=q&&q.top>150&&q.top<innerHeight?q.left+q.width/2:W*(.2+.2*((m.i<0?1:m.i)%4)), bottom=q&&q.top>150&&q.top<innerHeight?innerHeight-q.top+4:innerHeight*.3;
+  d.style.left=Math.max(4,Math.min(W-128,x-62))+'px';d.style.bottom=bottom+'px';
+  $('emos').append(d);setTimeout(()=>d.remove(),2800);
+}
 const newBus=who=>{const d=shuffled(52);return{who,piles:d.splice(0,5).map(c=>[{c}]),deck:d,at:0,wrong:false,same:false,done:false,tries:1,sips:0,g:null,last:null}};
 const topOf=p=>p[p.length-1].c;
 function deal(){
@@ -299,6 +347,15 @@ function act(u,m){
   }
   push();
 }
+const emoAt=new Map();
+function relay(u,m){
+  const all=[...H.players,...H.wait], p=all.find(x=>x.u===u), e=m.e;
+  if(!p||!Number.isInteger(e)||e<0||e>=EMO.length+SAY.length||Date.now()-(emoAt.get(u)||0)<1200)return;
+  emoAt.set(u,Date.now());
+  const emo={e,n:p.n,i:H.players.indexOf(p),id:Math.random()};
+  for(const x of all)if(x.u!==uid)pub('p/'+x.u,{emo});
+  showEmo(emo);
+}
 function roundOver(){if(H.phase==='bus')return H.bus.done&&!H.queue.length;if(H.phase!=='pyr')return false;const t=calc();return t.end&&!t.riders.length}
 function hello(m){
   const n=String(m.n||'Gost').trim().slice(0,12)||'Gost', old=[...H.players,...H.wait].find(p=>p.u===m.u), was=online(m.u);
@@ -318,6 +375,7 @@ function host(saved){
   dial('h',m=>{
     if(typeof m.u!=='string'||!/^\w{5,40}$/.test(m.u)||m.u===uid)return;
     if(m.a==='join'){hello(m);return}
+    if(m.a==='emote'){relay(m.u,m);return}
     if(m.a==='bye'){seen.delete(m.u);if(H.phase==='lobby')H.players=H.players.filter(p=>p.u!==m.u);H.wait=H.wait.filter(p=>p.u!==m.u);push();return}
     if(acts.has(m.id))return;acts.add(m.id);if(acts.size>500)acts.delete(acts.values().next().value);
     seen.set(m.u,Date.now());act(m.u,m);
@@ -346,6 +404,7 @@ function join(){
   stop();role='guest';lastQ=0;since=lastSeen=Date.now();net('Povezujem …');
   dial('p/'+uid,m=>{
     if(m.full){leave();err('Soba je polna.');return}
+    if(m.emo){showEmo(m.emo);return}
     if(!m.v||!(m.q>lastQ))return;
     if(m.v.ver>VER&&location.search!=='?v='+(+m.v.ver)&&location.search!=='?test'){location.replace(location.pathname+'?v='+(+m.v.ver)+'#'+code);return}
     if((m.v.ver||0)<VER){lastSeen=Date.now();net('Gostitelj ima staro različico igre. Naj osveži stran.');return}
@@ -484,6 +543,13 @@ $('give').onclick=e=>{const b=e.target.closest('[data-p]');if(b)send({a:'give',p
 for(const i of['dealTo','keptBox'])$(i).onclick=e=>{const b=e.target.closest('[data-m]');if(b)send({a:b.dataset.m,p:+b.dataset.p,h:+b.dataset.h,at:V.flips-1})};
 $('callBtns').onclick=e=>{const b=e.target.closest('[data-g]');if(b)send({a:'call',g:+b.dataset.g,at:V.flips-1})};
 $('fix').onclick=()=>send({a:'fix',at:V.flips-1});
+$('emoBtn').innerHTML=EMO[0][1];
+$('emoPics').innerHTML=EMO.map((x,i)=>`<button data-e="${i}" aria-label="${x[0]}">${x[1]}</button>`).join('');
+$('emoTxt').innerHTML=SAY.map((x,i)=>`<button data-e="${i+EMO.length}">${x}</button>`).join('');
+const emoOpen=o=>{$('emoBox').hidden=!o;$('emoBtn').setAttribute('aria-expanded',o)};
+$('emoBtn').onclick=()=>emoOpen($('emoBox').hidden);
+$('emoBox').onclick=e=>{const b=e.target.closest('[data-e]');if(!b)return;emoOpen(false);if(role==='host')relay(uid,{e:+b.dataset.e});else send({a:'emote',e:+b.dataset.e})};
+document.addEventListener('click',e=>{if(!e.target.closest('#emoBox,#emoBtn'))emoOpen(false)});
 $('show').onclick=()=>{shown=!shown;draw()};
 let sure=0;document.querySelectorAll('.quit').forEach(b=>{const t=b.textContent;b.onclick=()=>{if(Date.now()-sure<4000){b.textContent=t;sure=0;leave();return}sure=Date.now();b.textContent='Res zapustiš?';setTimeout(()=>b.textContent=t,4000)}});
 $('nameIn').value=store.get('bus-name')||'';
