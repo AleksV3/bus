@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<title>Bus</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--red:#b8142b;--deep:#7d0a1b;--ink:#fff;--sun:#ffd23f;--card:#fff;--dark:#2a060c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--red);color:var(--ink);color-scheme:dark;font:500 17px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font:800 44px/1.02 "Barlow Condensed",Impact,sans-serif;margin:0}
+h2{font-size:32px}p{margin:0}
+button{font:700 18px/1.1 Barlow,system-ui,sans-serif;min-height:50px;padding:10px 18px;border:0;border-radius:12px;background:var(--sun);color:var(--dark);cursor:pointer;touch-action:manipulation}
+button.alt{background:var(--deep);color:#fff}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+#app{max-width:560px;min-height:100%;margin:auto;display:flex;flex-direction:column;padding:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.card{aspect-ratio:5/7;border-radius:9%/6.5%;background:var(--card);color:#1b1b1f;display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 1em/1 "Barlow Condensed",Impact,sans-serif;box-shadow:0 3px 0 #0004;padding:0;min-height:0}
+.card.r{color:#c4122a}
+.card i{font:400 1em/1 system-ui,sans-serif;font-style:normal}
+.card.b{background:var(--dark) repeating-linear-gradient(45deg,transparent 0 6px,#ffd23f55 6px 8px);border:3px solid #fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+#home{display:flex;flex-direction:column;gap:20px;flex:1}
+#home svg{width:calc(100% + 32px);margin:0 -16px;display:block}
+.panel{background:var(--deep);border-radius:16px;padding:16px;display:grid;gap:12px}
+.num{font:800 40px/1 "Barlow Condensed",sans-serif;min-width:44px;text-align:center}
+.step{width:50px;padding:0;font-size:26px}
+#codeIn{font:800 26px/1 "Barlow Condensed",sans-serif;letter-spacing:.12em;width:100%;height:50px;border:0;border-radius:12px;padding:0 14px;background:#fff;color:#1b1b1f}
+#err{color:var(--sun)}
+</style>
+<section id="home">
+  <svg viewBox="0 0 400 190" role="img" aria-label="Avtobus s kartami v oknih">
+    <rect y="158" width="400" height="32" fill="#2a060c"/><path d="M0 174h400" stroke="#ffd23f" stroke-width="3" stroke-dasharray="26 18"/>
+    <ellipse cx="205" cy="164" rx="175" ry="7" fill="#0006"/>
+    <path d="M36 40q0-22 22-22h290q20 0 24 20l8 60v44q0 10-10 10H46q-10 0-10-10z" fill="#ffd23f"/>
+    <path d="M36 118h344v24q0 10-10 10H46q-10 0-10-10z" fill="#e3a91c"/>
+    <rect x="50" y="34" width="266" height="68" rx="8" fill="#2a060c"/><path d="M326 34h22q8 0 10 9l9 59h-41z" fill="#ffe9ee"/>
+    <g font-family="Barlow Condensed,Impact,sans-serif" font-weight="800" font-size="26" text-anchor="middle">
+      <g transform="rotate(-6 84 74)"><rect x="64" y="46" width="40" height="56" rx="5" fill="#fff"/><text x="84" y="83" fill="#c4122a">A♥</text></g>
+      <g transform="rotate(4 144 74)"><rect x="124" y="48" width="40" height="56" rx="5" fill="#fff"/><text x="144" y="85" fill="#1b1b1f">7♠</text></g>
+      <g transform="rotate(-3 214 74)"><rect x="194" y="46" width="40" height="56" rx="5" fill="#fff"/><text x="214" y="83" fill="#c4122a">Q♦</text></g>
+      <g transform="rotate(7 278 74)"><rect x="258" y="48" width="40" height="56" rx="5" fill="#fff"/><text x="278" y="85" fill="#1b1b1f">K♣</text></g>
+    </g>
+    <path d="M36 102h344v16H36z" fill="#fff"/><path d="M179 34v68M240 34v68" stroke="#ffd23f" stroke-width="0"/>
+    <circle cx="376" cy="130" r="7" fill="#fff"/>
+    <g fill="#1b1b1f"><circle cx="100" cy="150" r="22"/><circle cx="306" cy="150" r="22"/></g><g fill="#d9d9de"><circle cx="100" cy="150" r="10"/><circle cx="306" cy="150" r="10"/></g>
+  </svg>
+  <h1>Bus</h1>
+  <button id="resume" hidden></button>
+  <div class="panel">
+    <label for="nameIn">Tvoje ime</label>
+    <input id="nameIn" maxlength="12" autocomplete="off" placeholder="Ime">
+    <label for="codeIn">Koda sobe</label>
+    <div class="row" style="flex-wrap:nowrap"><input id="codeIn" class="grow" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="4 črke"><button id="join">Pridruži se</button></div>
+    <p id="err" role="alert"></p>
+  </div>
+  <button id="make">Ustvari novo sobo</button>
+</section>
+
+<style>
+#nameIn{font:700 20px/1 Barlow,sans-serif;width:100%;height:50px;border:0;border-radius:12px;padding:0 14px;background:#fff;color:#1b1b1f}
+#codeIn{text-transform:uppercase}
+#lobby{display:flex;flex-direction:column;gap:16px;flex:1}
+#bigcode{font:800 76px/1 "Barlow Condensed",Impact,sans-serif;letter-spacing:.06em;color:var(--sun)}
+#qr{background:#fff;border-radius:14px;padding:10px;width:150px;height:150px}#qr svg{width:100%;height:100%;display:block}
+#people{display:flex;flex-wrap:wrap;gap:8px}
+#people span{background:#fff;color:var(--dark);font-weight:700;border-radius:10px;padding:8px 14px}
+.offl{opacity:.45}
+#opts{display:grid;gap:10px}
+#net{background:var(--sun);color:var(--dark);font-weight:700;padding:10px 16px;margin:-16px -16px 12px}
+</style>
+<p id="net" role="status" hidden></p>
+<section id="lobby" hidden>
+  <div class="row" style="justify-content:space-between"><div><p>Koda sobe</p><div id="bigcode"></div></div><div id="qr"></div></div>
+  <button class="alt" id="share">Pošlji povezavo prijateljem</button>
+  <h2 id="pplHead"></h2><div id="people"></div>
+  <div class="panel" id="optBox"><div id="opts"></div><p id="sum"></p></div>
+  <button id="begin">Začni igro</button><p id="waitTxt"></p>
+  <button class="alt quit">Zapusti sobo</button>
+</section>
+
+<style>
+#game{display:flex;flex-direction:column;flex:1;gap:10px}
+#game header{display:flex;align-items:center;gap:10px}
+#info{flex:1;font-size:15px;line-height:1.25}
+#game header button{min-height:44px;font-size:16px}
+.view{flex:1;display:flex;flex-direction:column;gap:12px}
+#v1{gap:16px;padding-top:20px}
+#pyr{display:grid;gap:5px}
+#pyr>div{display:flex;justify-content:center;gap:5px;align-items:center;position:relative;padding:0 26px}
+#pyr .card{width:min(60px,calc(100%/var(--n) - 5px),max(34px,calc(((100dvh - 390px)/var(--n) - 5px)*.714)));font-size:19px;border-width:2px}
+#pyr .now{outline:3px solid var(--sun);outline-offset:1px}
+#pyr small{position:absolute;left:0;font-size:15px;font-weight:700}
+.who{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px}
+.who div{background:var(--deep);border-radius:9px;padding:4px;text-align:center;font-size:13px;line-height:1.2;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.who b{display:block;font:800 22px/1 "Barlow Condensed",sans-serif}
+.who .hit{background:var(--sun);color:var(--dark)}
+.who .me{box-shadow:0 0 0 2px #fff}
+#say{min-height:50px;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+#say .me{font-weight:700;color:var(--sun)}
+#mine{display:flex;gap:10px;align-items:center;background:var(--deep);margin:auto -16px 0;padding:12px 16px}
+#hand{flex:1;display:flex;gap:5px}
+#hand .card{flex:0 1 52px;font-size:22px}
+#hand .off{opacity:.35}
+#show{min-width:88px;padding:10px;background:#fff}
+.act{display:grid;grid-template-columns:1fr auto;gap:10px;position:sticky;bottom:0;padding:4px 0 8px;background:var(--red)}
+#road{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+#road .card{font-size:24px}
+#road .bad,#road .same{outline:4px solid var(--sun)}
+#busHead{overflow-wrap:anywhere}
+#busSay{min-height:54px;font-size:19px}
+#guess{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#guess button{min-height:72px;font-size:20px;padding:6px}
+#give{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#hostWait{font-size:16px}
+</style>
+<section id="game" hidden>
+  <header><p id="info"></p><button class="alt quit">Zapusti</button></header>
+  <div class="view" id="v0">
+    <div id="pyr"></div>
+    <div class="who" id="who"></div>
+    <div id="say" aria-live="polite"></div>
+    <div id="mine"><div id="hand"></div><button id="show">Pokaži</button></div>
+    <div class="act" id="actFlip"><button id="flip"></button><button id="unflip" class="alt">Nazaj</button></div>
+    <button id="toBus">Začni bus</button>
+  </div>
+  <div class="view" id="v1" hidden>
+    <h2 id="busHead"></h2>
+    <div id="road"></div>
+    <p id="busSay" aria-live="polite"></p>
+    <div id="guess"><button data-g="1">Višja</button><button data-g="0">Ista</button><button data-g="-1">Nižja</button></div>
+    <div id="give"></div>
+    <button id="keep" class="alt"></button>
+    <button id="again">Nazaj na prvo postajo</button>
+    <button id="nextRider">Naslednji na bus</button>
+    <button id="skip" class="alt">Preskoči tega igralca</button>
+  </div>
+  <button id="next">Nova runda</button>
+  <button id="toLobby" class="alt">Spremeni nastavitve</button>
+  <p id="hostWait"></p>
+</section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), PRE='bus-igra-si-', MAX=12;
+const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
+const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const form=(n,a)=>{const m=n%100;return n+' '+a[m===1?0:m===2?1:m===3||m===4?2:3]};
+const sips=n=>form(n,['požirek','požirka','požirke','požirkov']);
+const cards=n=>form(n,['karta','karti','karte','kart']);
+const store={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const uid=store.get('bus-uid')||Math.random().toString(36).slice(2)+Date.now().toString(36);store.set('bus-uid',uid);
+function shuffled(n){const d=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}return d}
+const rank=c=>c%13, suit=c=>Math.floor(c%52/13), name=c=>R[rank(c)]+S[suit(c)];
+const face=(c,x='')=>`<div class="card ${suit(c)%2?'r':''} ${x}" aria-label="${name(c)}"><span>${R[rank(c)]}</span><i>${S[suit(c)]}</i></div>`;
+const back='<div class="card b"></div>';
+const rowOf=(i,rows)=>{let r=0,s=0;while(i>=s+rows-r){s+=rows-r;r++}return r+1};
+
+let peer=null, role=null, code='', me='', V=null, shown=false, gen=0, lastSeen=0, up=null;
+
+/* ---------- Gostitelj: edini hrani celotno igro in vsakemu pošlje samo njegov pogled ---------- */
+let H=null; const conns=new Map();
+const sizeOf=()=>H.opt[0]*(H.opt[0]+1)/2;
+const online=u=>u===uid||[...conns.values()].some(x=>x.u===u&&Date.now()-x.t<12000);
+function calc(){
+  const pyr=H.deck.slice(0,sizeOf()), per=H.opt[1];
+  const hands=H.players.map((_,p)=>H.deck.slice(pyr.length+p*per,pyr.length+(p+1)*per).map(c=>({c,at:pyr.findIndex((x,i)=>i<H.flips&&rank(x)===rank(c))})));
+  const left=hands.map(h=>h.filter(x=>x.at<0).length), max=Math.max(0,...left), end=H.flips===pyr.length;
+  return{pyr,hands,left,max,end,riders:end&&max?left.flatMap((l,i)=>l===max?[i]:[]):[]};
+}
+function view(u){
+  const i=H.players.findIndex(p=>p.u===u);
+  const v={phase:H.phase,code,opt:H.opt,round:H.round,me:i,host:u===uid,names:H.players.map(p=>({n:p.n,on:online(p.u)})),wait:H.wait.map(p=>p.n)};
+  if(H.phase==='lobby')return v;
+  const t=calc(), now=H.flips-1;
+  Object.assign(v,{flips:H.flips,size:t.pyr.length,pyr:t.pyr.slice(0,H.flips),left:t.left,max:t.max,end:t.end,riders:t.riders,hand:i<0?[]:t.hands[i],laid:t.hands.map(h=>h.filter(x=>now>=0&&x.at===now).map(x=>x.c))});
+  if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,road:b.deck.slice(0,b.at+1+(b.wrong?1:0)),more:H.queue.length}}
+  return v;
+}
+function push(){
+  if(!H)return;store.set('bus-host',{code,H});
+  for(const[c,x]of conns)if(x.u&&c.open)c.send({v:view(x.u)});
+  V=view(uid);draw();
+}
+const newBus=(who,tries=1,s=0)=>({who,deck:shuffled(52),at:0,wrong:false,same:false,done:false,tries,sips:s,g:null});
+function deal(){
+  H.players=[...H.players.filter(p=>online(p.u)),...H.wait.filter(p=>online(p.u))].slice(0,MAX);H.wait=[];
+  if(H.players.length<2){H.phase='lobby';return}
+  H.deck=shuffled(52*Math.ceil((sizeOf()+H.players.length*H.opt[1])/52));
+  H.flips=0;H.bus=null;H.queue=[];H.round++;H.phase='pyr';
+}
+function act(u,m){
+  if(!H||!m||typeof m!=='object')return;
+  const i=H.players.findIndex(p=>p.u===u), host=u===uid, b=H.bus, ride=H.phase==='bus'&&b&&b.who===i;
+  if(host){
+    if(m.a==='opt'&&H.phase==='lobby'&&OPT[m.o])H.opt[m.o]=Math.min(OPT[m.o][2],Math.max(OPT[m.o][1],H.opt[m.o]+m.d));
+    if(m.a==='start'&&(H.phase==='lobby'||roundOver()))deal();
+    if(m.a==='lobby'&&roundOver()){H.phase='lobby';H.players=[...H.players,...H.wait].filter(p=>online(p.u));H.wait=[]}
+    if(m.a==='flip'&&H.phase==='pyr'&&H.flips<sizeOf())H.flips++;
+    if(m.a==='unflip'&&H.phase==='pyr'&&H.flips)H.flips--;
+    if(m.a==='bus'&&H.phase==='pyr'){const r=calc().riders;if(r.length){H.queue=r.slice(1);H.bus=newBus(r[0]);H.phase='bus'}}
+    if(m.a==='skip'&&H.phase==='bus'&&!b.done){b.done=true;b.wrong=b.same=false;b.skipped=true}
+  }
+  if((host||ride)&&m.a==='nextRider'&&b&&b.done&&H.queue.length)H.bus=newBus(H.queue.shift());
+  if(ride&&!b.done){
+    if(m.a==='guess'&&!b.wrong&&!b.same&&[1,0,-1].includes(m.g)&&m.at===b.at){
+      const d=Math.sign(rank(b.deck[b.at+1])-rank(b.deck[b.at]));b.g=m.g;
+      if(d===m.g){b.at++;if(!d)b.same=true;else if(b.at===5)b.done=true}else{b.wrong=true;b.sips+=b.at+1}
+    }
+    if(m.a==='again'&&b.wrong)H.bus=newBus(b.who,b.tries+1,b.sips);
+    if(m.a==='keep'&&b.same){b.same=false;if(b.at===5)b.done=true}
+    if(m.a==='give'&&b.same&&H.players[m.p]&&m.p!==i){H.queue=H.queue.filter(x=>x!==m.p);H.bus=newBus(m.p);H.bus.from=i}
+  }
+  push();
+}
+function roundOver(){if(H.phase==='bus')return H.bus.done&&!H.queue.length;if(H.phase!=='pyr')return false;const t=calc();return t.end&&!t.max}
+function hello(c,m){
+  if(typeof m.u!=='string'||m.u===uid)return;
+  const n=String(m.n||'Gost').trim().slice(0,12)||'Gost', old=[...H.players,...H.wait].find(p=>p.u===m.u);
+  if(old)old.n=n;
+  else if(H.players.length+H.wait.length>=MAX){c.send({full:true});return}
+  else(H.phase==='lobby'?H.players:H.wait).push({u:m.u,n});
+  conns.set(c,{u:m.u,t:Date.now()});push();
+}
+function host(saved){
+  stop();role='host';const my=++gen;
+  if(saved){code=saved.code;H=saved.H}else{
+    code=Array.from({length:4},()=>'ABCDEFGHJKLMNPRSTUVZ'[Math.floor(Math.random()*20)]).join('');
+    H={phase:'lobby',opt:[5,4],round:0,players:[{u:uid,n:me}],wait:[]};
+  }
+  net('Odpiram sobo …');
+  peer=new Peer(PRE+code,window.PEER_OPTS);
+  peer.on('open',()=>{if(my!==gen)return;net('');awake();push()});
+  peer.on('disconnected',()=>{if(my===gen&&!peer.destroyed)setTimeout(()=>{if(my===gen&&peer.disconnected&&!peer.destroyed)peer.reconnect()},1500)});
+  peer.on('error',e=>{if(my!==gen)return;
+    if(e.type==='unavailable-id'){net('Znova odpiram sobo …');setTimeout(()=>{if(my===gen)host(saved)},saved?3000:100)}
+    else if(['network','server-error','socket-error','browser-incompatible'].includes(e.type))net('Ni povezave s strežnikom. Preveri internet.')});
+  peer.on('connection',c=>{
+    conns.set(c,{u:null,t:Date.now()});
+    c.on('data',m=>{const x=conns.get(c);if(my!==gen||!x||!m)return;x.t=Date.now();if(m.a==='join')hello(c,m);else if(m.a!=='ping'&&x.u)act(x.u,m)});
+    const off=()=>{if(conns.delete(c)&&my===gen)push()};c.on('close',off);c.on('error',off);
+  });
+}
+
+/* ---------- Igralec ---------- */
+function join(){
+  stop();role='guest';const my=++gen;let done=false;
+  net(V?'Povezava je prekinjena. Povezujem znova …':'Povezujem …');lastSeen=Date.now();
+  const retry=(ms=2000)=>{if(done||my!==gen)return;done=true;setTimeout(()=>{if(my===gen)join()},ms)};
+  peer=new Peer(window.PEER_OPTS);
+  peer.on('open',()=>{if(my!==gen)return;
+    up=peer.connect(PRE+code,{reliable:true});
+    up.on('open',()=>up.send({a:'join',u:uid,n:me}));
+    up.on('data',m=>{if(my!==gen)return;lastSeen=Date.now();
+      if(m.full){leave();err('Soba je polna.');return}
+      if(m.v){net('');if(!V)awake();V=m.v;store.set('bus-room',{code});draw()}});
+    up.on('close',()=>retry(500));up.on('error',()=>retry());
+  });
+  peer.on('error',e=>{if(my!==gen)return;
+    if(e.type==='peer-unavailable'&&!V){leave();err('Te sobe ni. Preveri kodo in ali ima gostitelj igro odprto.')}else retry()});
+}
+const send=m=>{if(role==='host')act(uid,m);else if(up&&up.open)up.send(m)};
+setInterval(()=>{
+  if(role==='host'&&peer?.open)push();
+  if(role==='guest'){if(up?.open)up.send({a:'ping'});if(Date.now()-lastSeen>12000)join()}
+},3000);
+function stop(){gen++;try{peer?.destroy()}catch(e){}peer=up=null;conns.clear()}
+function leave(){stop();if(role==='host')store.del('bus-host');store.del('bus-room');role=null;V=H=null;shown=false;net('');draw()}
+function net(t){$('net').textContent=t;$('net').hidden=!t}
+function err(t){$('err').textContent=t}
+let lock=null;async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(shown){shown=false;draw()}return}
+  if(role)awake();if(role==='guest'&&!(up&&up.open))join();
+  if(role==='host'&&peer?.disconnected&&!peer.destroyed)peer.reconnect();
+});
+
+/* ---------- Prikaz ---------- */
+let html={};const put=(i,h)=>{if(html[i]!==h){html[i]=h;$(i).innerHTML=h}};
+const link=()=>location.href.split('#')[0]+'#'+code;
+function draw(){
+  const s=!V?'home':V.phase==='lobby'?'lobby':'game';
+  for(const x of['home','lobby','game'])$(x).hidden=x!==s;
+  if(s==='home'){const h=store.get('bus-host'),r=store.get('bus-room');$('resume').hidden=!(h||r)||!!role;$('resume').textContent='Nazaj v sobo '+(h||r||{}).code;return}
+  if(s==='lobby'){
+    $('bigcode').textContent=V.code;
+    if(html.q!==V.code){html.q=V.code;try{const q=qrcode(0,'M');q.addData(link());q.make();$('qr').innerHTML=q.createSvgTag({scalable:true,margin:0})}catch(e){$('qr').hidden=true}}
+    $('pplHead').textContent=`V sobi: ${V.names.length}`;
+    put('people',V.names.map((p,i)=>`<span class="${p.on?'':'offl'}">${esc(p.n)}${i===V.me?' (ti)':''}</span>`).join(''));
+    put('opts',OPT.map(([l],i)=>`<div class="row"><span class="grow">${l}</span>${V.host?`<button class="step alt" data-o="${i}" data-d="-1" aria-label="${l}: manj">−</button>`:''}<span class="num">${V.opt[i]}</span>${V.host?`<button class="step alt" data-o="${i}" data-d="1" aria-label="${l}: več">+</button>`:''}</div>`).join(''));
+    $('sum').textContent=`V piramidi: ${cards(V.opt[0]*(V.opt[0]+1)/2)}.`;
+    $('begin').hidden=!V.host;$('begin').disabled=V.names.length<2;
+    $('waitTxt').textContent=V.host?'Ta telefon vodi igro, zato naj ostane odprt in prižgan.':'Čakamo, da gostitelj začne igro.';
+    return;
+  }
+  const bus=V.phase==='bus', b=V.bus, over=bus?b.done&&!b.more:V.end&&!V.max;
+  $('info').innerHTML=`${V.me<0?'Gledaš':esc(V.names[V.me].n)} · Runda ${V.round}<br>Soba ${esc(V.code)}`;
+  $('v0').hidden=bus;$('v1').hidden=!bus;
+  $('next').hidden=$('toLobby').hidden=!(V.host&&over);
+  $('hostWait').textContent=(V.wait.length?`Naslednjo rundo se pridružijo: ${V.wait.join(', ')}. `:'')+(V.host?'':over?'Čakamo, da gostitelj začne novo rundo.':bus?'':'Karte obrača gostitelj.');
+  if(bus)return drawBus(b);
+  const n=V.opt[0], rows=[];let k=0;
+  for(let r=1;r<=n;r++){let h='';for(let j=0;j<=n-r;j++,k++)h+=k<V.flips?face(V.pyr[k],k===V.flips-1?'now':''):back;rows.unshift(`<div><small>${r}×</small>${h}</div>`)}
+  $('pyr').style.setProperty('--n',n);put('pyr',rows.join(''));
+  const now=V.flips-1, r=now>=0?rowOf(now,n):0;
+  put('who',V.names.map((p,i)=>`<div class="${V.laid[i].length?'hit':''} ${i===V.me?'me':''} ${p.on?'':'offl'}">${i===V.me?'Ti':esc(p.n)}<b>${V.left[i]}</b></div>`).join(''));
+  const lines=V.laid.map((c,i)=>!c.length?'':i===V.me?`<div class="me">Ti daš dol ${c.map(name).join(' ')} in razdeliš ${sips(r*c.length)}!</div>`:`<div>${esc(V.names[i].n)} da dol ${c.map(name).join(' ')} in razdeli ${sips(r*c.length)}.</div>`).join('');
+  let say=now<0?'<div>Poglej svoje karte. Številke zgoraj kažejo, koliko kart ima kdo še v roki.</div>':lines||`<div>${name(V.pyr[now])}. Te številke nima nihče.</div>`;
+  if(V.end)say+=!V.max?'<div class="me">Vsi ste brez kart. Nihče ne gre na bus!</div>':V.riders.includes(V.me)?`<div class="me">Največ kart imaš ti (${V.max}). Greš na bus!</div>`:`<div>Na bus gre: ${V.riders.map(i=>esc(V.names[i].n)).join(', ')}.</div>`;
+  put('say',say);
+  $('mine').hidden=V.me<0;
+  put('hand',V.hand.map(x=>x.at>=0?face(x.c,'off'):shown?face(x.c):back).join(''));
+  $('show').textContent=shown?'Skrij':'Pokaži';
+  $('actFlip').hidden=!V.host||V.end;$('flip').textContent=`Obrni karto ${V.flips+1} od ${V.size}`;$('unflip').disabled=!V.flips;
+  $('toBus').hidden=!(V.host&&V.end&&V.max);
+}
+function drawBus(b){
+  const mine=b.who===V.me, nm=V.names[b.who].n, top=b.road[b.at];
+  put('road',Array.from({length:6},(_,i)=>i<b.road.length?face(b.road[i],b.wrong&&i===b.at+1?'bad':b.same&&i===b.at?'same':''):back).join(''));
+  $('busHead').textContent=b.done?'Konec vožnje!':b.same?(mine?'Ista! Lahko podaš bus':`${nm}: ista!`):`${mine?'Tvoj bus':'Na busu: '+nm}, postaja ${b.at+1} od 5`;
+  const last=b.g===null?'':`Ugibanje: ${G[b.g]}. `;
+  $('busSay').textContent=b.done?(b.skipped?`${nm}: vožnja je preskočena.`:`${mine?'Ti':nm}: poskusi ${b.tries}, skupaj ${sips(b.sips)}.`)
+    :b.same?(mine?`${name(top)} je ista številka. Komu daš bus?`:`${last}Pravilno! ${nm} izbira, kdo dobi bus.`)
+    :b.wrong?`${last}${name(b.road[b.at+1])}, narobe! ${mine?'Spij':nm+' spije'} ${sips(b.at+1)} in ${mine?'začni':'začne'} znova.`
+    :mine?(b.from!==undefined&&b.tries===1&&!b.at?`Bus ti pošilja ${V.names[b.from].n}! `:'')+`Bo naslednja karta višja, ista ali nižja od ${name(top)}?`
+    :`${b.at?last+'Pravilno! ':''}${nm} ugiba, kaj pride za ${name(top)}.`;
+  $('guess').hidden=!mine||b.wrong||b.same||b.done;$('again').hidden=!mine||!b.wrong;
+  $('give').hidden=$('keep').hidden=!(mine&&b.same);
+  put('give',mine&&b.same?V.names.map((p,i)=>i===b.who?'':`<button data-p="${i}">${esc(p.n)}</button>`).join(''):'');
+  $('keep').textContent=b.at===5?'Nikomur, končaj vožnjo':'Nikomur, peljem se naprej';
+  $('nextRider').hidden=!(b.done&&b.more&&(V.host||mine));$('skip').hidden=!V.host||b.done||mine;
+}
+
+function named(){me=$('nameIn').value.trim().slice(0,12);if(!me){err('Najprej vpiši svoje ime.');$('nameIn').focus();return false}store.set('bus-name',me);err('');return true}
+const hasNet=()=>{if(window.Peer&&window.RTCPeerConnection)return true;err('Tukaj se telefoni ne morejo povezati. Odpri igro na njeni spletni povezavi v Safariju ali Chromu.');return false};
+$('make').onclick=()=>{if(named()&&hasNet())host()};
+$('join').onclick=()=>{const c=$('codeIn').value.trim().toUpperCase();if(!named()||!hasNet())return;if(!/^[A-Z]{4}$/.test(c)){err('Koda ima 4 črke.');return}code=c;V=null;join()};
+$('codeIn').onkeydown=e=>{if(e.key==='Enter')$('join').click()};
+$('resume').onclick=()=>{if(!named()||!hasNet())return;const h=store.get('bus-host');if(h){host(h);return}code=store.get('bus-room').code;join()};
+$('share').onclick=async()=>{try{if(navigator.share)await navigator.share({title:'Bus',url:link()});else{await navigator.clipboard.writeText(link());$('share').textContent='Povezava je kopirana'}}catch(e){}};
+$('opts').onclick=e=>{const b=e.target.closest('[data-o]');if(b)send({a:'opt',o:+b.dataset.o,d:+b.dataset.d})};
+for(const[i,a]of Object.entries({begin:'start',next:'start',toLobby:'lobby',flip:'flip',unflip:'unflip',toBus:'bus',nextRider:'nextRider',skip:'skip',again:'again',keep:'keep'}))$(i).onclick=()=>{if(a==='start')shown=false;send({a})};
+$('guess').onclick=e=>{const b=e.target.closest('[data-g]');if(b)send({a:'guess',g:+b.dataset.g,at:V.bus.at})};
+$('give').onclick=e=>{const b=e.target.closest('[data-p]');if(b)send({a:'give',p:+b.dataset.p})};
+$('show').onclick=()=>{shown=!shown;draw()};
+let sure=0;document.querySelectorAll('.quit').forEach(b=>{const t=b.textContent;b.onclick=()=>{if(Date.now()-sure<4000){b.textContent=t;sure=0;leave();return}sure=Date.now();b.textContent='Res zapustiš?';setTimeout(()=>b.textContent=t,4000)}});
+$('nameIn').value=store.get('bus-name')||'';
+const inv=location.hash.slice(1).toUpperCase();if(/^[A-Z]{4}$/.test(inv))$('codeIn').value=inv;
+draw();
+}
+</script>
+</body>
+</html>
