@@ -109,6 +109,11 @@ button:disabled{opacity:.45}
 .who .me{box-shadow:0 0 0 2px #fff}
 #say{min-height:50px;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
 #say .me{font-weight:700;color:var(--sun)}
+#drink{background:#fff;color:var(--dark);border-radius:12px;padding:10px 14px;font:800 26px/1.1 "Barlow Condensed",Impact,sans-serif;overflow-wrap:anywhere}
+#deal{position:fixed;z-index:2;left:0;right:0;bottom:0;margin:auto;max-width:560px;background:#fff;color:var(--dark);border-radius:18px 18px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom));box-shadow:0 -6px 24px #0006;display:grid;gap:12px;max-height:70dvh;overflow:auto}
+#deal div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#deal button{overflow-wrap:anywhere}
+#fix{align-self:flex-start;min-height:44px;font-size:16px}
 #mine{display:flex;gap:10px;align-items:center;background:var(--deep);margin:auto -16px 0;padding:12px 16px}
 #hand{flex:1;display:flex;gap:5px}
 #hand .card{flex:0 1 52px;font-size:22px}
@@ -130,9 +135,12 @@ button:disabled{opacity:.45}
   <div class="view" id="v0">
     <div id="pyr"></div>
     <div class="who" id="who"></div>
+    <div id="drink" role="status" hidden></div>
     <div id="say" aria-live="polite"></div>
+    <button id="fix" class="alt">Popravi, kdo pije</button>
     <div id="mine"><div id="hand"></div><button id="show">Pokaži</button></div>
     <div class="act" id="actFlip"><button id="flip"></button><button id="unflip" class="alt">Nazaj</button></div>
+    <section id="deal" hidden><h2 id="dealHead"></h2><p>Tapni, kdo pije. En tap je en požirek.</p><div id="dealTo"></div></section>
     <button id="toBus">Začni bus</button>
   </div>
   <div class="view" id="v1" hidden>
@@ -188,7 +196,7 @@ function view(u){
   const v={phase:H.phase,code,opt:H.opt,round:H.round,me:i,host:u===uid,names:H.players.map(p=>({n:p.n,on:online(p.u)})),wait:H.wait.map(p=>p.n)};
   if(H.phase==='lobby')return v;
   const t=calc(), now=H.flips-1;
-  Object.assign(v,{flips:H.flips,size:t.pyr.length,pyr:t.pyr.slice(0,H.flips),left:t.left,max:t.max,end:t.end,riders:t.riders,hand:i<0?[]:t.hands[i],laid:t.hands.map(h=>h.filter(x=>now>=0&&x.at===now).map(x=>x.c))});
+  Object.assign(v,{flips:H.flips,size:t.pyr.length,pyr:t.pyr.slice(0,H.flips),left:t.left,max:t.max,end:t.end,riders:t.riders,gives:(H.gives||[]).filter(x=>x.at===now),hand:i<0?[]:t.hands[i],laid:t.hands.map(h=>h.filter(x=>now>=0&&x.at===now).map(x=>x.c))});
   if(H.phase==='bus'){const b=H.bus;v.bus={...b,deck:undefined,road:b.deck.slice(0,b.at+1+(b.wrong?1:0)),more:H.queue.length}}
   return v;
 }
@@ -203,7 +211,7 @@ function deal(){
   H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000)).slice(0,MAX);H.wait=[];
   if(H.players.length<2){H.phase='lobby';return}
   H.deck=shuffled(52*Math.ceil((sizeOf()+H.players.length*H.opt[1])/52));
-  H.flips=0;H.bus=null;H.queue=[];H.round++;H.phase='pyr';
+  H.flips=0;H.gives=[];H.bus=null;H.queue=[];H.round++;H.phase='pyr';
 }
 function act(u,m){
   if(!H||!m||typeof m!=='object')return;
@@ -213,9 +221,17 @@ function act(u,m){
     if(m.a==='start'&&(H.phase==='lobby'||roundOver()))deal();
     if(m.a==='lobby'&&roundOver()){H.phase='lobby';H.players=[...H.players,...H.wait].filter(p=>online(p.u,180000));H.wait=[]}
     if(m.a==='flip'&&H.phase==='pyr'&&H.flips<sizeOf())H.flips++;
-    if(m.a==='unflip'&&H.phase==='pyr'&&H.flips)H.flips--;
+    if(m.a==='unflip'&&H.phase==='pyr'&&H.flips){H.flips--;H.gives=(H.gives||[]).filter(x=>x.at<H.flips)}
     if(m.a==='bus'&&H.phase==='pyr'){const r=calc().riders;if(r.length){H.queue=r.slice(1);H.bus=newBus(r[0]);H.phase='bus'}}
     if(m.a==='skip'&&H.phase==='bus'&&!b.done){b.done=true;b.wrong=b.same=false;b.skipped=true}
+  }
+  if(H.phase==='pyr'&&i>=0&&m.at===H.flips-1&&(m.a==='sip'||m.a==='fix')){
+    H.gives=H.gives||[];
+    if(m.a==='fix')H.gives=H.gives.filter(x=>x.at!==m.at||x.from!==i);
+    else{
+      const quota=rowOf(m.at,H.opt[0])*calc().hands[i].filter(x=>x.at===m.at).length, mine=H.gives.filter(x=>x.at===m.at&&x.from===i);
+      if(H.players[m.p]&&m.p!==i&&mine.reduce((a,x)=>a+x.n,0)<quota){const e=mine.find(x=>x.to===m.p);if(e)e.n++;else H.gives.push({at:m.at,from:i,to:m.p,n:1})}
+    }
   }
   if((host||ride)&&m.a==='nextRider'&&b&&b.done&&H.queue.length)H.bus=newBus(H.queue.shift());
   if(ride&&!b.done){
@@ -334,14 +350,22 @@ function draw(){
   $('pyr').style.setProperty('--n',n);put('pyr',rows.join(''));
   const now=V.flips-1, r=now>=0?rowOf(now,n):0;
   put('who',V.names.map((p,i)=>`<div class="${V.laid[i].length?'hit':''} ${i===V.me?'me':''} ${p.on?'':'offl'}">${i===V.me?'Ti':esc(p.n)}<b>${+V.left[i]}</b></div>`).join(''));
-  const lines=V.laid.map((c,i)=>!c.length?'':i===V.me?`<div class="me">Ti daš dol ${c.map(name).join(' ')} in razdeliš ${sips(r*c.length)}!</div>`:`<div>${esc(V.names[i].n)} da dol ${c.map(name).join(' ')} in razdeli ${sips(r*c.length)}.</div>`).join('');
+  const quota=V.laid.map(c=>r*c.length), gave=V.laid.map((_,i)=>V.gives.filter(x=>x.from===i)), rest=quota.map((q,i)=>q-gave[i].reduce((a,x)=>a+x.n,0));
+  const nm=i=>i===V.me?'ti':V.names[i].n, busy=rest.flatMap((q,i)=>q>0?[i]:[]);
+  const lines=V.laid.map((c,i)=>!c.length?'':`<div class="${i===V.me?'me':''}">${i===V.me?'Ti daš':esc(V.names[i].n)+' da'} dol ${c.map(name).join(' ')}. ${gave[i].length?'Pije: '+gave[i].map(x=>`${esc(nm(x.to))} ${+x.n}×`).join(', ')+'. ':''}${rest[i]>0?`${i===V.me?'Izberi':'Izbira'}, kdo pije (še ${rest[i]}).`:''}</div>`).join('');
+  const got=V.gives.filter(x=>x.to===V.me), sum=got.reduce((a,x)=>a+x.n,0);
+  $('drink').hidden=!sum;$('drink').textContent=sum?`Piješ ${sips(sum)}! Od: ${got.map(x=>V.names[x.from].n).join(', ')}`:'';
+  const mineLeft=V.me<0?0:rest[V.me];
+  $('deal').hidden=!(mineLeft>0);$('dealHead').textContent=mineLeft>0?`Razdeli ${sips(mineLeft)}`:'';
+  put('dealTo',mineLeft>0?V.names.map((p,i)=>{if(i===V.me)return'';const x=gave[V.me].find(x=>x.to===i);return`<button data-p="${i}">${esc(p.n)}${x?` (${+x.n})`:''}</button>`}).join(''):'');
+  $('fix').hidden=V.me<0||!gave[V.me].length;
   let say=now<0?'<div>Poglej svoje karte. Številke zgoraj kažejo, koliko kart ima kdo še v roki.</div>':lines||`<div>${name(V.pyr[now])}. Te številke nima nihče.</div>`;
   if(V.end)say+=!V.max?'<div class="me">Vsi ste brez kart. Nihče ne gre na bus!</div>':V.riders.includes(V.me)?`<div class="me">Največ kart imaš ti (${+V.max}). Greš na bus!</div>`:`<div>Na bus gre: ${V.riders.map(i=>esc(V.names[i].n)).join(', ')}.</div>`;
   put('say',say);
   $('mine').hidden=V.me<0;
   put('hand',V.hand.map(x=>x.at>=0?face(x.c,'off'):shown?face(x.c):back).join(''));
   $('show').textContent=shown?'Skrij':'Pokaži';
-  $('actFlip').hidden=!V.host||V.end;$('flip').textContent=`Obrni karto ${V.flips+1} od ${V.size}`;$('unflip').disabled=!V.flips;
+  $('actFlip').hidden=!V.host||V.end;$('flip').textContent=busy.length?`${busy.map(i=>V.names[i].n).join(', ')}: še izbira. Vseeno obrni`:`Obrni karto ${V.flips+1} od ${V.size}`;$('flip').classList.toggle('alt',!!busy.length);$('unflip').disabled=!V.flips;
   $('toBus').hidden=!(V.host&&V.end&&V.max);
 }
 function drawBus(b){
@@ -372,6 +396,8 @@ $('opts').onclick=e=>{const b=e.target.closest('[data-o]');if(b)send({a:'opt',o:
 for(const[i,a]of Object.entries({begin:'start',next:'start',toLobby:'lobby',flip:'flip',unflip:'unflip',toBus:'bus',nextRider:'nextRider',skip:'skip',again:'again',keep:'keep'}))$(i).onclick=()=>{if(a==='start')shown=false;send({a})};
 $('guess').onclick=e=>{const b=e.target.closest('[data-g]');if(b)send({a:'guess',g:+b.dataset.g,at:V.bus.at})};
 $('give').onclick=e=>{const b=e.target.closest('[data-p]');if(b)send({a:'give',p:+b.dataset.p})};
+$('dealTo').onclick=e=>{const b=e.target.closest('[data-p]');if(b)send({a:'sip',p:+b.dataset.p,at:V.flips-1})};
+$('fix').onclick=()=>send({a:'fix',at:V.flips-1});
 $('show').onclick=()=>{shown=!shown;draw()};
 let sure=0;document.querySelectorAll('.quit').forEach(b=>{const t=b.textContent;b.onclick=()=>{if(Date.now()-sure<4000){b.textContent=t;sure=0;leave();return}sure=Date.now();b.textContent='Res zapustiš?';setTimeout(()=>b.textContent=t,4000)}});
 $('nameIn').value=store.get('bus-name')||'';
