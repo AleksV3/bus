@@ -157,7 +157,7 @@ button:disabled{opacity:.45}
     <div id="guess"><button data-g="1">Višja</button><button data-g="0">Ista</button><button data-g="-1">Nižja</button></div>
     <div id="give"></div>
     <button id="keep" class="alt"></button>
-    <button id="again">Nazaj na prvi kupček</button>
+    <button id="again">Nazaj na prvi stolpec</button>
     <div id="score"><p>Zgrešeno na busu, vse runde skupaj</p><div class="who" id="missWho"></div></div>
     <button id="nextRider">Naslednji na bus</button>
     <button id="skip" class="alt">Preskoči tega igralca</button>
@@ -172,7 +172,7 @@ button:disabled{opacity:.45}
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=7;
+const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=8;
 const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
 const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -385,16 +385,16 @@ function draw(){
 function drawBus(b){
   const mine=b.who===V.me, nm=V.names[b.who].n, top=b.at<5?topOf(b.piles[b.at]):null, lastC=b.last;
   put('road',b.piles.map((p,i)=>{
-    const cut=Math.max(0,p.length-16), show=p.slice(cut), gap=show.length>8?24:29;
+    const cut=Math.max(0,p.length-16), show=cut?[p[0],...p.slice(cut+1)]:p, gap=show.length>8?24:29;
     return`<div style="--gap:${gap}px">${cut?`<small>+${cut}</small>`:''}${show.map((x,j)=>face(x.c,(j<show.length-1?'under ':'')+(x.ok===false?'bad ':'')+(j===show.length-1&&i===b.at&&!b.done&&!b.same?'now':''))).join('')}</div>`}).join(''));
-  $('busHead').textContent=b.done?'Konec vožnje!':b.same?(mine?'Ista! Lahko podaš bus':`${nm}: ista!`):`${mine?'Tvoj bus':'Na busu: '+nm}, kupček ${b.at+1} od 5`;
+  $('busHead').textContent=b.done?'Konec vožnje!':b.same?(mine?'Ista! Lahko podaš bus':`${nm}: ista!`):`${mine?'Tvoj bus':'Na busu: '+nm}, stolpec ${b.at+1} od 5`;
   const missed=b.tries-1+(b.wrong?1:0), all=V.miss||[];
   put('missWho',V.names.map((p,i)=>`<div class="${i===b.who?'hit':''} ${i===V.me?'me':''}">${i===V.me?'Ti':esc(p.n)}<b>${+all[i]||0}</b></div>`).join(''));
   const last=b.g===null?'':`Ugibanje: ${G[b.g]}. `;
   $('busSay').textContent=b.done?(b.skipped?`${nm}: vožnja je preskočena.`:`${mine?'Ti':nm}: zgrešeno ${missed}×, skupaj ${sips(b.sips)}.`)
     :b.same?(mine?`${name(lastC)} je ista številka. Komu daš bus?`:`${last}Pravilno! ${nm} izbira, kdo dobi bus.`)
     :b.wrong?`${last}${name(lastC)}, narobe! ${mine?'Spij':nm+' spije'} ${sips(b.at+1)} in ${mine?'začni':'začne'} znova.`
-    :mine?(b.from!==undefined&&b.tries===1&&!b.at?`Bus ti pošilja ${V.names[b.from].n}! `:'')+`Bo naslednja karta višja, ista ali nižja od ${name(top)}? As je najnižji.`
+    :mine?(b.from!==undefined&&b.tries===1&&!b.at?`Bus ti pošilja ${V.names[b.from].n}! `:'')+`Bo naslednja karta višja, ista ali nižja od ${name(top)} (zadnja karta v ${b.at+1}. stolpcu)? As je najnižji.`
     :`${b.at?last+'Pravilno! ':''}${nm} ugiba pri karti ${name(top)}.`;
   if(missed&&!b.done)$('busSay').textContent+=` Ta vožnja: zgrešeno ${missed}×.`;
   $('guess').hidden=!mine||b.wrong||b.same||b.done;$('again').hidden=!mine||!b.wrong;
