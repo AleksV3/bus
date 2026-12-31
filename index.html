@@ -59,9 +59,10 @@ button:disabled{opacity:.45}
   <h1>Bus</h1>
   <button id="resume" hidden></button>
   <div class="panel">
-    <label for="nameIn">Tvoje ime</label>
+    <h2 id="invHead" hidden></h2>
+    <label for="nameIn">Kako ti je ime?</label>
     <input id="nameIn" maxlength="12" autocomplete="off" placeholder="Ime">
-    <label for="codeIn">Koda sobe</label>
+    <label for="codeIn" id="codeLab">Koda sobe</label>
     <div class="row" style="flex-wrap:nowrap"><input id="codeIn" class="grow" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="4 črke"><button id="join">Pridruži se</button></div>
     <p id="err" role="alert"></p>
   </div>
@@ -194,7 +195,7 @@ button:disabled{opacity:.45}
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=12, SAVE=10;
+const $=i=>document.getElementById(i), TOP='bus-igra-si/v2/', MAX=12, VER=13, SAVE=10;
 const R=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], S='♠♥♣♦', G={1:'višja',0:'ista','-1':'nižja'};
 const OPT=[['Vrste v piramidi',3,7],['Kart na igralca',2,8]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -224,7 +225,7 @@ function calc(){
   const quota=hands.map(h=>now<0?0:rowOf(now,H.opt[0])*h.filter(x=>x.at===now).length);
   const owe=H.waive===now?[]:quota.flatMap((q,p)=>q>H.gives.filter(x=>x.at===now&&x.from===p).reduce((a,x)=>a+x.n,0)?[p]:[]);
   const end=H.flips===pyr.length&&!pend.length&&H.gift===null;
-  const riders=end?hands.flatMap((_,p)=>H.marked.includes(p)||max&&left[p]===max?[p]:[]):[];
+  const riders=end?hands.flatMap((_,p)=>Array(H.marked.filter(x=>x===p).length+(max&&left[p]===max?1:0)).fill(p)):[];
   return{pyr,hands,left,max,can,pend,quota,owe,end,riders,blocked:!!pend.length||!!owe.length||H.gift!==null};
 }
 const drink=(p,n)=>{const u=H.players[p].u;for(const k of['sr','st']){H[k]=H[k]||{};H[k][u]=Math.max(0,(H[k][u]||0)+n)}}; // runda, celotna igra
@@ -269,7 +270,7 @@ function act(u,m){
     const t=calc(), now=m.at;
     if(m.a==='lay'&&t.can[i].includes(m.h)){H.laid.push({p:i,h:m.h,at:now});if(H.waive===now)H.waive=-2}
     if(m.a==='pass'&&!H.pass.includes(i))H.pass.push(i);
-    if(m.a==='gift'&&H.gift===i){if(H.players[m.p]&&m.p!==i&&!H.marked.includes(m.p))H.marked.push(m.p);H.call.to=H.players[m.p]&&m.p!==i?m.p:-1;H.gift=null}
+    if(m.a==='gift'&&H.gift===i){if(H.players[m.p]&&m.p!==i)H.marked.push(m.p);H.call.to=H.players[m.p]&&m.p!==i?m.p:-1;H.gift=null}
     if(m.a==='call'&&H.turn===i&&!t.blocked&&H.flips<sizeOf()&&[1,0,-1].includes(m.g)){
       const d=Math.sign(height(t.pyr[now+1])-height(now<0?H.deck[t.pyr.length]:t.pyr[now])), hit=d===m.g;
       H.flips++;H.pass=[];H.call={who:i,g:m.g,ok:hit,n:hit?0:rowOf(now+1,H.opt[0])};
@@ -365,7 +366,7 @@ function stop(){gen++;for(const c of nets)try{c.end(true)}catch(e){}nets=[];seen
 function leave(){
   if(role==='guest')pub('h',{a:'bye',u:uid});
   const old=nets;nets=[];setTimeout(()=>old.forEach(c=>c.end(true)),500);stop();
-  if(role==='host')store.del('bus-host');store.del('bus-room');role=null;V=H=null;shown=false;net('');draw();
+  if(role==='host')store.del('bus-host');store.del('bus-room');role=null;inv='';try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}V=H=null;shown=false;net('');draw();
 }
 function net(t){$('net').textContent=t;$('net').hidden=!t}
 function err(t){$('err').textContent=t}
@@ -377,12 +378,18 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 /* ---------- Prikaz ---------- */
-let html={}, waitKey='', waitFrom=0;const put=(i,h)=>{if(html[i]!==h){html[i]=h;$(i).innerHTML=h}};
+let inv='', html={}, waitKey='', waitFrom=0;const put=(i,h)=>{if(html[i]!==h){html[i]=h;$(i).innerHTML=h}};
+const times=(a,n)=>a.filter(x=>x===n).length;
+const group=a=>[...new Set(a)].map(i=>V.names[i].n+(times(a,i)>1?` ${times(a,i)}×`:'')).join(', ');
 const link=()=>location.href.split('#')[0]+'#'+code;
 function draw(){
   const s=!V?'home':V.phase==='lobby'?'lobby':'game';
   for(const x of['home','lobby','game'])$(x).hidden=x!==s;
-  if(s==='home'){const h=store.get('bus-host'),r=store.get('bus-room');$('resume').hidden=!(h||r)||!!role;$('resume').textContent='Nazaj v sobo '+(h||r||{}).code;return}
+  if(s==='home'){
+    // vabilo prek QR ali povezave: samo ime in vstop
+    $('invHead').hidden=!inv;$('invHead').textContent=`Vabilo v sobo ${inv}`;$('codeIn').hidden=$('codeLab').hidden=$('make').hidden=!!inv;
+    $('join').textContent=inv?'Vstopi v igro':'Pridruži se';$('join').classList.toggle('grow',!!inv);
+    const h=store.get('bus-host'),r=store.get('bus-room');$('resume').hidden=!(h||r)||!!role||!!inv;$('resume').textContent='Nazaj v sobo '+(h||r||{}).code;return}
   if(s==='lobby'){
     $('bigcode').textContent=V.code;
     if(html.q!==V.code){html.q=V.code;try{const q=qrcode(0,'M');q.addData(link());q.make();$('qr').innerHTML=q.createSvgTag({scalable:true,margin:0})}catch(e){$('qr').hidden=true}}
@@ -409,7 +416,7 @@ function draw(){
   for(let r=1;r<=n;r++){let h=`<div class="slot">${r===1?face(V.start,V.flips?'start':'start now'):''}</div>`;for(let j=0;j<=n-r;j++,k++)h+='<div class="slot">'+(k<V.flips?face(V.pyr[k],k===V.flips-1?'now':'')+V.piled.filter(x=>x.at===k).map((x,q)=>`<div class="card ${suit(x.c)%2?'r':''}" style="transform:translate(${(q+1)*5}px,${(q+1)*7}px)" aria-label="dano dol ${name(x.c)}"><span>${R[rank(x.c)]}</span><i>${S[suit(x.c)]}</i></div>`).join(''):back)+'</div>';rows.unshift(`<div><small>${r}×</small>${h}</div>`)}
   $('pyr').style.setProperty('--n',n+1);$('pyr').style.setProperty('--r',n);put('pyr',rows.join(''));
   const now=V.flips-1, r=now>=0?rowOf(now,n):0;
-  put('who',V.names.map((p,i)=>`<div class="${V.laid[i].length?'hit':''} ${i===V.me?'me':''} ${p.on?'':'offl'}">${i===V.me?'Ti':esc(p.n)}<b>${+V.left[i]}</b><small>${sips(+V.sr[i])}</small>${V.marked.includes(i)?'<i>bus</i>':''}</div>`).join(''));
+  put('who',V.names.map((p,i)=>`<div class="${V.laid[i].length?'hit':''} ${i===V.me?'me':''} ${p.on?'':'offl'}">${i===V.me?'Ti':esc(p.n)}<b>${+V.left[i]}</b><small>${sips(+V.sr[i])}</small>${times(V.end?V.riders:V.marked,i)?`<i>bus ${times(V.end?V.riders:V.marked,i)}×</i>`:''}</div>`).join(''));
   const quota=V.laid.map(c=>r*c.length), gave=V.laid.map((_,i)=>V.gives.filter(x=>x.from===i)), rest=quota.map((q,i)=>q-gave[i].reduce((a,x)=>a+x.n,0));
   const nm=i=>i===V.me?'ti':V.names[i].n, busy=V.owe;
   const lines=V.laid.map((c,i)=>!c.length?'':`<div class="${i===V.me?'me':''}">${i===V.me?'Ti daš':esc(V.names[i].n)+' da'} dol ${c.map(name).join(' ')}. ${gave[i].length?'Pije: '+gave[i].map(x=>`${esc(nm(x.to))} ${+x.n}×`).join(', ')+'. ':''}${busy.includes(i)?`${i===V.me?'Izberi':'Izbira'}, kdo pije (še ${rest[i]}).`:''}</div>`).join('');
@@ -418,7 +425,7 @@ function draw(){
   // list spodaj: podari bus, daj karto dol ali razdeli požirke
   const me=V.me, owes=me>=0&&busy.includes(me), others=f=>V.names.map((p,i)=>i===me?'':f(p,i)).join('');
   let head='',txt='',btn='';
-  if(me>=0&&V.gift===me){head='Ista! Komu daš bus?';txt='Ta oseba gre na koncu sigurno na bus.';btn=others((p,i)=>`<button data-m="gift" data-p="${i}">${esc(p.n)}</button>`)+'<button class="alt" data-m="gift" data-p="-1">Nikomur</button>'}
+  if(me>=0&&V.gift===me){head='Ista! Komu daš bus?';txt='Ta oseba dobi na koncu en bus. Lahko jih ima tudi več.';btn=others((p,i)=>`<button data-m="gift" data-p="${i}">${esc(p.n)}</button>`)+'<button class="alt" data-m="gift" data-p="-1">Nikomur</button>'}
   else if(V.can.length){head='Daš karto dol?';txt=`Odprta je ${name(V.pyr[now])}. Za vsako karto razdeliš ${sips(r)}.`;btn=V.can.map(h=>`<button data-m="lay" data-h="${h}">Daj dol ${name(V.hand[h].c)}</button>`).join('')+'<button class="alt" data-m="pass">Obdrži</button>'}
   else if(owes){head=`Razdeli ${sips(rest[me])}`;txt='Tapni, kdo pije. En tap je en požirek.';btn=others((p,i)=>{const x=gave[me].find(x=>x.to===i);return`<button data-m="sip" data-p="${i}">${esc(p.n)}${x?` (${+x.n})`:''}</button>`})}
   const box=$('mine'), want=head?$('deal'):$('v0');
@@ -433,7 +440,7 @@ function draw(){
   $('fix').hidden=V.me<0||!gave[V.me].length;
   let say=c?`<div class="${c.who===me?'me':''}">${c.who===me?'Ti':esc(V.names[c.who].n)}: ${G[c.g]}. ${c.ok?'Pravilno, brez pitja!':`Narobe, ${c.who===me?'piješ':'pije'} ${sips(c.n)}.`}${c.to>=0?` Bus na koncu dobi: ${esc(nm(c.to))}.`:''}</div>`:`<div>Začetna karta je ${name(V.start)}. As je najnižji.</div>`;
   say+=lines;
-  if(V.end)say+=!V.riders.length?'<div class="me">Vsi ste brez kart. Nihče ne gre na bus!</div>':V.riders.includes(me)?`<div class="me">${V.marked.includes(me)?'Bus so ti podarili':`Največ kart imaš ti (${+V.max})`}. Greš na bus!</div>`:`<div>Na bus gre: ${V.riders.map(i=>esc(V.names[i].n)).join(', ')}.</div>`;
+  if(V.end)say+=!V.riders.length?'<div class="me">Vsi ste brez kart. Nihče ne gre na bus!</div>':V.riders.includes(me)?`<div class="me">Greš na bus ${times(V.riders,me)}×! ${[times(V.marked,me)?`Podarjeni: ${times(V.marked,me)}`:'',V.max&&V.left[me]===V.max?`največ kart: 1`:''].filter(Boolean).join(', ')}.</div><div>Na bus gre: ${esc(group(V.riders))}.</div>`:`<div>Na bus gre: ${esc(group(V.riders))}.</div>`;
   put('say',say);
   $('mine').hidden=V.me<0;
   put('hand',V.hand.map((x,h)=>x.at>=0?face(x.c,'off'):shown?face(x.c,V.can.includes(h)?'can':''):back).join(''));
@@ -447,7 +454,7 @@ function drawBus(b){
     return`<div style="--gap:${gap}px">${cut?`<small>+${cut}</small>`:''}${show.map((x,j)=>face(x.c,(j<show.length-1?'under ':'')+(x.ok===false?'bad ':'')+(j===show.length-1&&i===b.at&&!b.done&&!b.same?'now':''))).join('')}</div>`}).join(''));
   $('busHead').textContent=b.done?'Konec vožnje!':b.same?(mine?'Ista! Lahko podaš bus':`${nm}: ista!`):`${mine?'Tvoj bus':'Na busu: '+nm}, stolpec ${b.at+1} od 5`;
   const missed=b.tries-1+(b.wrong?1:0);
-  $('queue').textContent=b.next.length?`Naslednji na busu: ${b.next.map(i=>V.names[i].n).join(', ')}`:'';
+  $('queue').textContent=b.next.length?`Naslednji na busu: ${group(b.next)}`:'';
   const last=b.g===null?'':`Ugibanje: ${G[b.g]}. `;
   $('busSay').textContent=b.done?(b.skipped?`${nm}: vožnja je preskočena.`:`${mine?'Ti':nm}: zgrešeno ${missed}×, skupaj ${sips(b.sips)}.`)
     :b.same?(mine?`${name(lastC)} je ista številka. Komu daš bus? Na vrsto pride, ko ti končaš svojega.`:`${last}Pravilno! ${nm} izbira, kdo dobi bus.`)
@@ -466,6 +473,7 @@ function named(){me=$('nameIn').value.trim().slice(0,12);if(!me){err('Najprej vp
 const hasNet=()=>{if(window.mqtt&&window.WebSocket)return true;err('Igra se ni naložila do konca. Preveri internet in osveži stran.');return false};
 $('make').onclick=()=>{if(named()&&hasNet())host()};
 $('join').onclick=()=>{const c=$('codeIn').value.trim().toUpperCase();if(!named()||!hasNet())return;if(!/^[A-Z]{4}$/.test(c)){err('Koda ima 4 črke.');return}code=c;V=null;join()};
+$('nameIn').onkeydown=e=>{if(e.key==='Enter'&&inv)$('join').click()};
 $('codeIn').onkeydown=e=>{if(e.key==='Enter')$('join').click()};
 $('resume').onclick=()=>{if(!named()||!hasNet())return;const h=store.get('bus-host');if(h){host(h);return}code=store.get('bus-room').code;join()};
 $('share').onclick=async()=>{try{if(navigator.share)await navigator.share({title:'Bus',url:link()});else{await navigator.clipboard.writeText(link());$('share').textContent='Povezava je kopirana'}}catch(e){}};
@@ -479,8 +487,15 @@ $('fix').onclick=()=>send({a:'fix',at:V.flips-1});
 $('show').onclick=()=>{shown=!shown;draw()};
 let sure=0;document.querySelectorAll('.quit').forEach(b=>{const t=b.textContent;b.onclick=()=>{if(Date.now()-sure<4000){b.textContent=t;sure=0;leave();return}sure=Date.now();b.textContent='Res zapustiš?';setTimeout(()=>b.textContent=t,4000)}});
 $('nameIn').value=store.get('bus-name')||'';
-const inv=location.hash.slice(1).toUpperCase();if(/^[A-Z]{4}$/.test(inv))$('codeIn').value=inv;
-draw();
+function invited(){
+  const c=location.hash.slice(1).toUpperCase();if(!/^[A-Z]{4}$/.test(c)||role)return;
+  $('codeIn').value=c;const h=store.get('bus-host'), room=store.get('bus-room');
+  if(h&&h.code===c&&$('nameIn').value){me=$('nameIn').value;host(h);return}
+  inv=c;draw();
+  if(room&&room.code===c&&$('nameIn').value)$('join').click(); // osvežitev strani: nazaj v isto sobo
+}
+addEventListener('hashchange',invited);
+draw();invited();
 }
 </script>
 </body>
